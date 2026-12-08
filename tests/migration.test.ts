@@ -26,3 +26,24 @@ it("clears the existing site database once, then keeps new progress", async () =
   await db.open();
   expect((await db.identities.toArray()).map((identity) => identity.name)).toEqual(["New start"]);
 });
+
+it("adds the journal store without clearing version 3 progress", async () => {
+  await db.delete();
+  const previous = new Dexie("personal-practice-v1");
+  previous.version(3).stores({
+    identities: "id, name, featured, archived", habits: "id, identityId, archived", habitLogs: "id, habitId, date",
+    votes: "id, identityId, date", books: "id, status, unit", readingLogs: "id, bookId, date, unit",
+    goals: "id, source, archived", goalEntries: "id, goalId, date", focusSessions: "id, endedAt", timer: "id",
+  });
+  await previous.open();
+  await previous.table("habits").add({ id: "saved-habit", title: "Read", cue: "", minimum: 1, unit: "chapters", frequency: "daily", createdAt: "2026-12-01T00:00:00.000Z", archived: false });
+  previous.close();
+
+  await db.open();
+  expect((await db.habits.toArray()).map((habit) => habit.title)).toEqual(["Read"]);
+  await actions.saveJournal({ date: "2025-01-01", body: "A note", ratings: { mood: 5 } });
+  db.close();
+  await db.open();
+  expect(await db.habits.count()).toBe(1);
+  expect((await db.journalEntries.get("2025-01-01"))?.body).toBe("A note");
+});

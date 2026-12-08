@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { AppData, Book, FocusSession, Goal, GoalEntry, Habit, HabitLog, Identity, ReadingLog, TimerState, Vote } from "./model";
+import type { AppData, Book, FocusSession, Goal, GoalEntry, Habit, HabitLog, Identity, JournalEntry, ReadingLog, TimerState, Vote } from "./model";
 
 class PracticeDB extends Dexie {
   identities!: EntityTable<Identity, "id">;
@@ -11,6 +11,7 @@ class PracticeDB extends Dexie {
   goals!: EntityTable<Goal, "id">;
   goalEntries!: EntityTable<GoalEntry, "id">;
   focusSessions!: EntityTable<FocusSession, "id">;
+  journalEntries!: EntityTable<JournalEntry, "date">;
   timer!: EntityTable<TimerState, "id">;
   constructor() {
     super("personal-practice-v1");
@@ -52,23 +53,24 @@ class PracticeDB extends Dexie {
         await tx.table(name).clear();
       }
     });
+    this.version(4).stores({ journalEntries: "date, updatedAt" });
   }
 }
 
 export const db = new PracticeDB();
 
 export async function loadData(): Promise<AppData> {
-  const [identities, habits, habitLogs, votes, books, readingLogs, goals, goalEntries, focusSessions, timer] = await Promise.all([
+  const [identities, habits, habitLogs, votes, books, readingLogs, goals, goalEntries, focusSessions, journalEntries, timer] = await Promise.all([
     db.identities.toArray(), db.habits.toArray(), db.habitLogs.toArray(), db.votes.toArray(),
     db.books.toArray(), db.readingLogs.toArray(), db.goals.toArray(), db.goalEntries.toArray(),
-    db.focusSessions.toArray(), db.timer.get("current"),
+    db.focusSessions.toArray(), db.journalEntries.toArray(), db.timer.get("current"),
   ]);
-  return { identities, habits, habitLogs, votes, books, readingLogs, goals, goalEntries, focusSessions, timer };
+  return { identities, habits, habitLogs, votes, books, readingLogs, goals, goalEntries, focusSessions, journalEntries, timer };
 }
 
 export async function exportData(): Promise<string> {
   const data = await loadData();
-  return JSON.stringify({ format: "personal-practice", version: 2, exportedAt: new Date().toISOString(), data }, null, 2);
+  return JSON.stringify({ format: "personal-practice", version: 3, exportedAt: new Date().toISOString(), data }, null, 2);
 }
 
 export async function clearData(): Promise<void> { await db.transaction("rw", db.tables, async () => { for (const table of db.tables) await table.clear(); }); }

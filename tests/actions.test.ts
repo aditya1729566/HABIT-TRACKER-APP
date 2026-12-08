@@ -25,6 +25,30 @@ describe("personal tracking", () => {
     await actions.toggleHabit(habit.id, 1);
     expect(await db.votes.count()).toBe(0);
   });
+  it("records limit check-ins without treating over-limit days as completions", async () => {
+    await actions.addIdentity("Mindful with my time");
+    const identity = (await db.identities.toArray())[0];
+    await actions.addHabit({ title: "Screen time", cue: "Evening", identityId: identity.id, minimum: 1, unit: "hours", frequency: "daily", kind: "limit", limit: 2, limitMode: "under" });
+    const habit = (await db.habits.toArray())[0];
+    await actions.recordLimitHabit(habit.id, 2, "2026-12-08");
+    expect((await db.habitLogs.toArray())[0].met).toBe(false);
+    expect(activityForDate(await loadData(), "2026-12-08")).toMatchObject({ habits: 0, limitsMissed: 1, level: 0 });
+    await expect(actions.toggleVote(habit.id, "2026-12-08")).rejects.toThrow(/Meet/);
+    await actions.recordLimitHabit(habit.id, 1.5, "2026-12-08");
+    expect(await db.habitLogs.count()).toBe(1);
+    expect(activityForDate(await loadData(), "2026-12-08")).toMatchObject({ habits: 1, limitsMissed: 0, level: 1 });
+    await actions.toggleVote(habit.id, "2026-12-08");
+    expect(await db.votes.count()).toBe(1);
+    await actions.recordLimitHabit(habit.id, 2.5, "2026-12-08");
+    expect(await db.votes.count()).toBe(0);
+    await actions.clearLimitHabit(habit.id, "2026-12-08");
+    expect(await db.habitLogs.count()).toBe(0);
+
+    await actions.addHabit({ title: "Cigarettes", cue: "Evening", minimum: 1, unit: "times", frequency: "daily", kind: "limit", limit: 0, limitMode: "atMost" });
+    const zero = (await db.habits.toArray()).find((item) => item.title === "Cigarettes")!;
+    await actions.recordLimitHabit(zero.id, 0, "2026-12-08");
+    expect((await db.habitLogs.get(`${zero.id}:2026-12-08`))?.met).toBe(true);
+  });
   it("records chapter progress, corrections and completion", async () => {
     await actions.addBook({ title: "A book", author: "Someone", totalUnits: 12 });
     const book = (await db.books.toArray())[0];
@@ -69,6 +93,18 @@ describe("personal tracking", () => {
     expect(activityForDate(data, "2025-12-31").level).toBe(1);
     expect(activityForDate(data, "2025-12-30").level).toBe(0);
     expect(activityStreak(data, new Date(2026, 0, 2))).toBe(2);
+  });
+  it("saves one editable journal entry per day and counts it as recorded activity", async () => {
+    const today = dateKey();
+    const first = await actions.saveJournal({ date: today, body: "A thoughtful day", ratings: { mood: 6, peacefulness: 5 } });
+    const edited = await actions.saveJournal({ date: today, body: "A quieter day", ratings: { mood: 4, energy: 3 } });
+    expect(edited.createdAt).toBe(first.createdAt);
+    expect(await db.journalEntries.count()).toBe(1);
+    expect((await db.journalEntries.get(today))?.ratings).toEqual({ mood: 4, energy: 3 });
+    expect(activityForDate(await loadData(), today)).toMatchObject({ journals: 1, level: 1 });
+    await expect(actions.saveJournal({ date: today, body: "", ratings: { mood: 8 } })).rejects.toThrow(/1 to 7/);
+    await actions.removeJournal(today);
+    expect(activityForDate(await loadData(), today)).toMatchObject({ journals: 0, level: 0 });
   });
   it("reconciles an expired timer once after the page has been away", async () => {
     await actions.startTimer(60, "focus", "Reading");

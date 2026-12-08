@@ -64,7 +64,7 @@ test("timer persists and all primary views fit supported viewport sizes", async 
   await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
   for (const width of [320, 360, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 850 });
-    for (const view of ["Today", "Focus", "Library", "Identity", "Analytics"]) {
+    for (const view of ["Today", "Focus", "Library", "Journal", "Identity", "Analytics"]) {
       await page.getByRole("button", { name: view, exact: true }).filter({ visible: true }).first().click();
       const size = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, viewport: document.documentElement.clientWidth }));
       expect(size.scroll, `${view} overflowed at ${width}px`).toBeLessThanOrEqual(size.viewport);
@@ -140,4 +140,80 @@ test("book editing, completion, removal and the 56-book milestone", async ({ pag
   await dialog.getByRole("button", { name: "Back to library" }).click();
   await expect(page.getByRole("img", { name: "56 of 56 books finished by the end of 2027" })).toBeVisible();
   await expect(page.getByText("Target reached.")).toBeVisible();
+});
+
+test("a keep-in-check habit records the actual amount and only credits days within the limit", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "New habit" }).click();
+  let dialog = page.getByRole("dialog", { name: "Create a habit" });
+  await dialog.getByRole("button", { name: "Keep in check" }).click();
+  await dialog.getByRole("textbox", { name: "What do you want to reduce?" }).fill("Screen time");
+  await dialog.getByRole("spinbutton", { name: "Daily limit" }).fill("2");
+  await dialog.getByRole("textbox", { name: "Unit" }).fill("hours");
+  await dialog.getByRole("button", { name: "Create habit" }).click();
+  await expect(page.getByRole("heading", { name: "Keep in check" })).toBeVisible();
+  await expect(page.getByText("Under 2 hours")).toBeVisible();
+  await page.getByRole("button", { name: "Record check-in for Screen time" }).click();
+  dialog = page.getByRole("dialog", { name: "Check your limit" });
+  await dialog.getByRole("spinbutton", { name: "Actual hours today" }).fill("2");
+  await expect(dialog.getByText("Over your limit")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save today" }).click();
+  await expect(page.getByText("Over limit", { exact: true })).toBeVisible();
+  await expect(page.getByText("0 of 1 within limit today")).toBeVisible();
+  await page.getByRole("button", { name: "Update check-in for Screen time" }).click();
+  dialog = page.getByRole("dialog", { name: "Check your limit" });
+  await dialog.getByRole("spinbutton", { name: "Actual hours today" }).fill("1.5");
+  await expect(dialog.getByText("Within your limit")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save today" }).click();
+  await expect(page.getByText("1 of 1 within limit today")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("1 of 1 within limit today")).toBeVisible();
+  await page.getByRole("button", { name: "Analytics", exact: true }).filter({ visible: true }).first().click();
+  await expect(page.getByRole("img", { name: "Screen time: 1 of 1 recorded days within limit in the last 14 days" })).toBeVisible();
+  await expect(page.locator(".limit-analytics-card").filter({ hasText: "Screen time" })).toContainText("of 1 recorded days within limit");
+});
+
+test("journal writing and ratings persist, edit and appear in analytics over time", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Journal", exact: true }).filter({ visible: true }).first().click();
+  await expect(page.getByRole("heading", { name: "Journal", exact: true })).toBeVisible();
+  await page.getByRole("textbox", { name: "How did your day go?" }).fill("A calm, focused day.");
+  await page.getByRole("button", { name: "Mood 6 of 7" }).click();
+  await page.getByRole("button", { name: "Motivation 5 of 7" }).click();
+  await page.getByRole("button", { name: "Motivation 5 of 7" }).click();
+  await page.getByRole("button", { name: "Save entry" }).click();
+  await expect(page.getByText("1 day recorded")).toBeVisible();
+
+  const yesterday = await page.evaluate(() => { const day = new Date(); day.setDate(day.getDate() - 1); return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`; });
+  await page.getByLabel("Entry date").fill(yesterday);
+  await page.getByRole("textbox", { name: "How did your day go?" }).fill("A slower day.");
+  await page.getByRole("button", { name: "Mood 4 of 7" }).click();
+  await page.getByRole("button", { name: "Satisfaction 7 of 7" }).click();
+  await page.getByRole("button", { name: "Save entry" }).click();
+  await expect(page.getByText("2 days recorded")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Journal", exact: true }).filter({ visible: true }).first().click();
+  await page.getByLabel("Entry date").fill(yesterday);
+  await expect(page.getByRole("textbox", { name: "How did your day go?" })).toHaveValue("A slower day.");
+  await page.getByRole("button", { name: "Mood 5 of 7" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
+
+  await page.getByRole("button", { name: "Analytics", exact: true }).filter({ visible: true }).first().click();
+  const trends = page.getByRole("region", { name: "Journal trends" });
+  await expect(trends).toBeVisible();
+  await expect(trends.locator(".journal-trend-head strong")).toContainText("5.5");
+  await trends.getByRole("button", { name: "Satisfaction", exact: true }).click();
+  await expect(trends.locator(".journal-trend-head strong")).toContainText("7.0");
+  await trends.getByRole("button", { name: "Motivation", exact: true }).click();
+  await expect(trends.locator(".journal-trend-head strong")).toContainText("—");
+  await trends.getByRole("button", { name: "All time" }).click();
+  await expect(trends.getByRole("button", { name: "All time" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("gridcell", { name: /journal entries/ }).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Journal", exact: true }).filter({ visible: true }).first().click();
+  await page.getByLabel("Entry date").fill(yesterday);
+  await page.getByRole("button", { name: "Delete entry" }).click();
+  await expect(page.getByText("Delete this day’s writing and ratings?")).toBeVisible();
+  await page.getByRole("button", { name: "Delete entry" }).last().click();
+  await expect(page.getByText("1 day recorded")).toBeVisible();
 });

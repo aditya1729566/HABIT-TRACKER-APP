@@ -5,31 +5,37 @@ import { ArrowRight, BookOpen } from "lucide-react";
 import type { Book, Habit, Identity } from "./model";
 import { bookProgress } from "./metrics";
 
-export function HabitForm({ identities, selectedIdentityId, onSave }: {
+export function HabitForm({ identities, selectedIdentityId, initialKind = "build", onSave }: {
   identities: Identity[];
   selectedIdentityId?: string;
-  onSave: (input: Pick<Habit, "title" | "cue" | "identityId" | "minimum" | "unit" | "frequency">) => void;
+  initialKind?: "build" | "limit";
+  onSave: (input: Pick<Habit, "title" | "cue" | "identityId" | "minimum" | "unit" | "frequency" | "kind" | "limit" | "limitMode">) => void;
 }) {
+  const [kind, setKind] = useState<"build" | "limit">(initialKind);
   const [title, setTitle] = useState("");
   const [cue, setCue] = useState("");
   const [identityId, setIdentityId] = useState(selectedIdentityId ?? identities.find((item) => item.featured && !item.archived)?.id ?? "");
   const [minimum, setMinimum] = useState(1);
-  const [unit, setUnit] = useState("times");
+  const [limit, setLimit] = useState(2);
+  const [limitMode, setLimitMode] = useState<"under" | "atMost">("under");
+  const [unit, setUnit] = useState(initialKind === "limit" ? "hours" : "times");
   const [frequency, setFrequency] = useState<Habit["frequency"]>("daily");
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    onSave({ title, cue, identityId: identityId || undefined, minimum, unit, frequency });
+    onSave({ title, cue, identityId: identityId || undefined, minimum, unit, frequency, kind, limit: kind === "limit" ? limit : undefined, limitMode: kind === "limit" ? limitMode : undefined });
   }
 
   return <form onSubmit={submit} className="form-stack">
-    <p className="form-intro">Link this habit to an identity to cast a vote when you complete it.</p>
-    <label className="field"><span>What will you do?</span><input autoFocus required value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Read a chapter"/></label>
-    <label className="field"><span>When will it happen?</span><input value={cue} onChange={(event) => setCue(event.target.value)} placeholder="After morning coffee"/></label>
+    <div className="habit-kind-choice" role="group" aria-label="Habit type"><button type="button" className={kind === "build" ? "selected" : ""} aria-pressed={kind === "build"} onClick={() => { setKind("build"); setUnit("times"); }}>Build a habit</button><button type="button" className={kind === "limit" ? "selected" : ""} aria-pressed={kind === "limit"} onClick={() => { setKind("limit"); setUnit("hours"); }}>Keep in check</button></div>
+    <p className="form-intro">{kind === "limit" ? "Set a daily limit, then record the actual amount. Days within your limit count as complete." : "Link this habit to an identity to cast a vote when you complete it."}</p>
+    <label className="field"><span>{kind === "limit" ? "What do you want to reduce?" : "What will you do?"}</span><input autoFocus required value={title} onChange={(event) => setTitle(event.target.value)} placeholder={kind === "limit" ? "Screen time" : "Read a chapter"}/></label>
+    <label className="field"><span>{kind === "limit" ? "When will you check it?" : "When will it happen?"}</span><input value={cue} onChange={(event) => setCue(event.target.value)} placeholder={kind === "limit" ? "At the end of the day" : "After morning coffee"}/></label>
     <div className="field-grid">
-      <label className="field"><span>Minimum effort</span><input type="number" min="1" step="any" required value={minimum} onChange={(event) => setMinimum(Number(event.target.value))}/></label>
-      <label className="field"><span>Unit</span><input required value={unit} onChange={(event) => setUnit(event.target.value)} placeholder="chapters, minutes, times"/></label>
+      {kind === "limit" ? <label className="field"><span>Daily limit</span><input type="number" min="0" step="any" required value={limit} onChange={(event) => { const next = Number(event.target.value); setLimit(next); if (next === 0) setLimitMode("atMost"); }}/></label> : <label className="field"><span>Minimum effort</span><input type="number" min="1" step="any" required value={minimum} onChange={(event) => setMinimum(Number(event.target.value))}/></label>}
+      <label className="field"><span>Unit</span><input required value={unit} onChange={(event) => setUnit(event.target.value)} placeholder="hours, minutes, times"/></label>
     </div>
+    {kind === "limit" && <label className="field"><span>Success means</span><select value={limitMode} onChange={(event) => setLimitMode(event.target.value as "under" | "atMost")}><option value="under" disabled={limit === 0}>Less than the limit</option><option value="atMost">At or below the limit</option></select></label>}
     <div className="field-grid">
       <label className="field"><span>Repeat</span><select value={frequency} onChange={(event) => setFrequency(event.target.value as Habit["frequency"])}><option value="daily">Every day</option><option value="weekdays">Weekdays</option></select></label>
       <label className="field"><span>Identity vote</span><select value={identityId} onChange={(event) => setIdentityId(event.target.value)}><option value="">No identity yet</option>{identities.filter((item) => !item.archived).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>

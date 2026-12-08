@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { dateKey, remainingSeconds } from "./metrics";
-import type { Book, Goal, Habit, TimerState } from "./model";
+import { JOURNAL_METRICS, type Book, type Goal, type Habit, type JournalEntry, type JournalRatings, type TimerState } from "./model";
 
 const id = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -23,10 +23,13 @@ export async function featureIdentity(identityId: string) {
   });
 }
 
-export async function addHabit(input: Pick<Habit, "title" | "cue" | "identityId" | "minimum" | "unit" | "frequency">) {
+export async function addHabit(input: Pick<Habit, "title" | "cue" | "identityId" | "minimum" | "unit" | "frequency" | "kind" | "limit" | "limitMode">) {
   if (!input.title.trim()) throw new Error("Name the action.");
-  if (!Number.isFinite(input.minimum) || input.minimum <= 0) throw new Error("Set a minimum greater than zero.");
-  await db.habits.add({ ...input, id: id(), title: input.title.trim(), cue: input.cue.trim(), unit: input.unit.trim() || "times", createdAt: now(), archived: false });
+  if (input.kind === "limit") {
+    if (!Number.isFinite(input.limit) || input.limit === undefined || input.limit < 0) throw new Error("Set a limit of zero or more.");
+    if ((input.limitMode ?? "under") === "under" && input.limit === 0) throw new Error("Use 'At most' for a zero limit.");
+  } else if (!Number.isFinite(input.minimum) || input.minimum <= 0) throw new Error("Set a minimum greater than zero.");
+  await db.habits.add({ ...input, id: id(), title: input.title.trim(), cue: input.cue.trim(), unit: input.unit.trim() || "times", kind: input.kind ?? "build", limitMode: input.kind === "limit" ? input.limitMode ?? "under" : undefined, limit: input.kind === "limit" ? input.limit : undefined, createdAt: now(), archived: false });
 }
 
 export async function updateHabit(habitId: string, changes: Partial<Habit>) {
@@ -37,12 +40,35 @@ export async function updateHabit(habitId: string, changes: Partial<Habit>) {
   });
 }
 
+export async function recordLimitHabit(habitId: string, value: number, date = dateKey()) {
+  if (!Number.isFinite(value) || value < 0) throw new Error("Enter an amount of zero or more.");
+  const key = `${habitId}:${date}`;
+  await db.transaction("rw", db.habits, db.habitLogs, db.votes, async () => {
+    const habit = await db.habits.get(habitId);
+    if (!habit || habit.kind !== "limit" || habit.limit === undefined) throw new Error("Limit habit not found.");
+    const met = habit.limitMode === "atMost" ? value <= habit.limit : value < habit.limit;
+    await db.habitLogs.put({ id: key, habitId, date, value, met, at: now() });
+    if (!met) await db.votes.delete(key);
+  });
+}
+
+export async function clearLimitHabit(habitId: string, date = dateKey()) {
+  const key = `${habitId}:${date}`;
+  await db.transaction("rw", db.habits, db.habitLogs, db.votes, async () => {
+    const habit = await db.habits.get(habitId);
+    if (!habit || habit.kind !== "limit") throw new Error("Limit habit not found.");
+    await db.habitLogs.delete(key);
+    await db.votes.delete(key);
+  });
+}
+
 export async function toggleHabit(habitId: string, value: number, date = dateKey()) {
   if (!Number.isFinite(value) || value < 0) throw new Error("Enter a valid effort.");
   const key = `${habitId}:${date}`;
   await db.transaction("rw", db.habits, db.habitLogs, db.votes, async () => {
     const habit = await db.habits.get(habitId);
     if (!habit) throw new Error("Habit not found.");
+    if (habit.kind === "limit") throw new Error("Record the actual amount for this limit habit.");
     const existing = await db.habitLogs.get(key);
     if (existing) {
       await db.habitLogs.delete(key);
@@ -59,7 +85,8 @@ export async function toggleVote(habitId: string, date = dateKey()) {
   await db.transaction("rw", db.habits, db.habitLogs, db.votes, async () => {
     const habit = await db.habits.get(habitId);
     if (!habit?.identityId) throw new Error("Link an identity to cast a vote.");
-    if (!(await db.habitLogs.get(key))) throw new Error("Complete the action first.");
+    const log = await db.habitLogs.get(key);
+    if (!log || log.met === false) throw new Error("Meet this habit's condition first.");
     if (await db.votes.get(key)) await db.votes.delete(key);
     else await db.votes.add({ id: key, habitId, identityId: habit.identityId, date, at: now() });
   });
@@ -146,6 +173,31 @@ export async function updateGoal(goalId: string, changes: Partial<Goal>) {
     if (!goal) throw new Error("Goal not found.");
     await db.goals.put({ ...goal, ...changes, id: goal.id });
   });
+}
+
+export async function saveJournal(input: Pick<JournalEntry, "date" | "body" | "ratings">): Promise<JournalEntry> {
+  const parsed = new Date(`${input.date}T12:00:00`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || Number.isNaN(parsed.getTime()) || dateKey(parsed) !== input.date || input.date > dateKey()) throw new Error("Choose a valid date up to today.");
+  const body = input.body.trim();
+  if (body.length > 20_000) throw new Error("Keep the entry under 20,000 characters.");
+  const allowed = new Set<string>(JOURNAL_METRICS.map((metric) => metric.key));
+  const ratings: JournalRatings = {};
+  for (const [key, value] of Object.entries(input.ratings)) {
+    if (value === undefined) continue;
+    if (!allowed.has(key) || !Number.isInteger(value) || value < 1 || value > 7) throw new Error("Ratings must be whole numbers from 1 to 7.");
+    ratings[key as keyof JournalRatings] = value;
+  }
+  if (!body && !Object.keys(ratings).length) throw new Error("Write something or add a rating before saving.");
+  return db.transaction("rw", db.journalEntries, async () => {
+    const existing = await db.journalEntries.get(input.date);
+    const entry = { date: input.date, body, ratings, createdAt: existing?.createdAt ?? now(), updatedAt: now() };
+    await db.journalEntries.put(entry);
+    return entry;
+  });
+}
+
+export async function removeJournal(date: string): Promise<void> {
+  await db.journalEntries.delete(date);
 }
 
 export async function startTimer(durationSeconds: number, mode: TimerState["mode"], label: string) {

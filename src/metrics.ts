@@ -37,7 +37,8 @@ export function goalProgress(goal: Goal, data: AppData): number {
 export function dailySeries(data: AppData, days = 14, now = new Date()) {
   return lastDays(days, now).map((date) => ({
     date,
-    habits: data.habitLogs.filter((log) => log.date === date).length,
+    habits: data.habitLogs.filter((log) => log.date === date && log.met !== false).length,
+    limitsMissed: data.habitLogs.filter((log) => log.date === date && log.met === false).length,
     chapters: Math.max(0, data.readingLogs.filter((log) => log.date === date && log.unit === "chapters").reduce((sum, log) => sum + log.delta, 0)),
     legacyPages: Math.max(0, data.readingLogs.filter((log) => log.date === date && log.unit === "pages").reduce((sum, log) => sum + log.delta, 0)),
     focusMinutes: Math.round(data.focusSessions.filter((session) => dateKey(new Date(session.endedAt)) === date).reduce((sum, session) => sum + session.elapsedSeconds, 0) / 60),
@@ -49,15 +50,17 @@ export function bookProgress(current: number, total: number): number { return to
 export function goalPercent(current: number, target: number): number { return target > 0 ? Math.min(100, Math.max(0, current / target * 100)) : 0; }
 
 export function activityForDate(data: AppData, date: string) {
-  const habits = data.habitLogs.filter((log) => log.date === date).length;
+  const habits = data.habitLogs.filter((log) => log.date === date && log.met !== false).length;
+  const limitsMissed = data.habitLogs.filter((log) => log.date === date && log.met === false).length;
   const votes = data.votes.filter((vote) => vote.date === date).length;
   const reading = data.readingLogs.filter((log) => log.date === date && log.delta > 0).length;
   const chapters = Math.max(0, data.readingLogs.filter((log) => log.date === date && log.unit === "chapters").reduce((sum, log) => sum + log.delta, 0));
   const legacyPages = Math.max(0, data.readingLogs.filter((log) => log.date === date && log.unit === "pages").reduce((sum, log) => sum + log.delta, 0));
   const sessions = data.focusSessions.filter((session) => dateKey(new Date(session.endedAt)) === date);
+  const journals = data.journalEntries.some((entry) => entry.date === date) ? 1 : 0;
   const focusMinutes = Math.round(sessions.reduce((sum, session) => sum + session.elapsedSeconds, 0) / 60);
-  const score = habits + votes + reading + sessions.length;
-  return { date, habits, votes, reading, chapters, legacyPages, focusMinutes, score, level: Math.min(4, score) };
+  const score = habits + votes + reading + sessions.length + journals;
+  return { date, habits, limitsMissed, votes, reading, chapters, legacyPages, focusMinutes, journals, score, level: Math.min(4, score) };
 }
 
 export function activityStreak(data: AppData, now = new Date()): number {
