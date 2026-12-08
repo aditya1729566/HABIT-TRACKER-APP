@@ -48,6 +48,10 @@ test("habit vote, reading, linked goal and analytics", async ({ page }) => {
 
 test("timer persists and all primary views fit the requested viewport sizes", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("spinbutton", { name: "Custom minutes" }).fill("");
+  await expect(page.getByRole("button", { name: "Begin session" })).toBeDisabled();
+  await expect(page.locator(".dial-progress")).not.toHaveAttribute("stroke-dashoffset", "NaN");
+  await page.getByRole("spinbutton", { name: "Custom minutes" }).fill("25");
   await page.getByRole("button", { name: "Begin session" }).click();
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
   await page.getByRole("button", { name: "Pause" }).click();
