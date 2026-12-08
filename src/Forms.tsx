@@ -23,9 +23,9 @@ export function HabitForm({ identities, selectedIdentityId, onSave }: {
   }
 
   return <form onSubmit={submit} className="form-stack">
-    <p className="form-intro">Choose an action small enough to repeat. Link it to an identity to earn a vote when you follow through.</p>
+    <p className="form-intro">Link this habit to an identity to cast a vote when you complete it.</p>
     <label className="field"><span>What will you do?</span><input autoFocus required value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Read a chapter"/></label>
-    <label className="field"><span>When will it happen?</span><input value={cue} onChange={(event) => setCue(event.target.value)} placeholder="After morning coffee"/><small>A clear cue makes the action easier to notice.</small></label>
+    <label className="field"><span>When will it happen?</span><input value={cue} onChange={(event) => setCue(event.target.value)} placeholder="After morning coffee"/></label>
     <div className="field-grid">
       <label className="field"><span>Minimum effort</span><input type="number" min="1" step="any" required value={minimum} onChange={(event) => setMinimum(Number(event.target.value))}/></label>
       <label className="field"><span>Unit</span><input required value={unit} onChange={(event) => setUnit(event.target.value)} placeholder="chapters, minutes, times"/></label>
@@ -44,7 +44,6 @@ export function IdentityForm({ onSave }: { onSave: (name: string, description: s
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   return <form className="form-stack" onSubmit={(event) => { event.preventDefault(); onSave(name, description); }}>
-    <p className="form-intro">Choose a direction that feels meaningful to you. Add as many identities as you need; each can collect its own evidence.</p>
     <div className="identity-suggestions" role="group" aria-label="Identity ideas">{suggestions.map((item) => <button type="button" key={item} className={name === item ? "selected" : ""} aria-pressed={name === item} onClick={() => setName(item)}>{item}</button>)}</div>
     <label className="field"><span>I am becoming…</span><input autoFocus required value={name} onChange={(event) => setName(event.target.value)} placeholder="A reader"/></label>
     <label className="field"><span>What does this mean to you? <em>optional</em></span><input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="I make time to learn every day"/></label>
@@ -58,7 +57,6 @@ export function BookForm({ onSave }: { onSave: (input: Pick<Book, "title" | "aut
   const [totalUnits, setTotalUnits] = useState(12);
   function submit(event: FormEvent) { event.preventDefault(); onSave({ title, author, totalUnits }); }
   return <form onSubmit={submit} className="form-stack">
-    <p className="form-intro">Add a book to your shelf. Its chapters become a simple, trackable reading path.</p>
     <label className="field"><span>Book title</span><input autoFocus required value={title} onChange={(event) => setTitle(event.target.value)} placeholder="The book you are reading"/></label>
     <label className="field"><span>Author</span><input value={author} onChange={(event) => setAuthor(event.target.value)} placeholder="Author name"/></label>
     <label className="field"><span>Number of chapters</span><input type="number" min="1" step="1" required value={totalUnits} onChange={(event) => setTotalUnits(Number(event.target.value))}/></label>

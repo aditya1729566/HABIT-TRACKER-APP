@@ -2,8 +2,10 @@ import { expect, test } from "@playwright/test";
 
 test("identities, votes, chapter reading and activity calendar survive reload", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
+  await expect(page.locator(".kicker, .mini-tag")).toHaveCount(0);
   await page.getByRole("button", { name: "Identity", exact: true }).filter({ visible: true }).first().click();
-  await expect(page.getByRole("heading", { name: "Choose who you become." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Identities", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Goals", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Add identity" }).click();
   let dialog = page.getByRole("dialog");
@@ -15,7 +17,7 @@ test("identities, votes, chapter reading and activity calendar survive reload", 
   await dialog.getByRole("textbox", { name: "I am becoming…" }).fill("An athlete");
   await dialog.getByRole("button", { name: "Add identity" }).click();
   await page.getByRole("button", { name: "Feature identity" }).click();
-  await expect(page.getByText("FEATURED IDENTITY")).toBeVisible();
+  await expect(page.getByText("Featured", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Today", exact: true }).filter({ visible: true }).first().click();
   await page.getByRole("button", { name: "New habit" }).click();
@@ -43,7 +45,7 @@ test("identities, votes, chapter reading and activity calendar survive reload", 
   await page.reload();
   await page.getByRole("button", { name: "Analytics", exact: true }).filter({ visible: true }).first().click();
   await expect(page.getByRole("heading", { name: "Activity calendar" })).toBeVisible();
-  await expect(page.getByText("CHAPTERS READ", { exact: true })).toBeVisible();
+  await expect(page.getByText("Chapters read", { exact: true })).toBeVisible();
   const cells = page.getByRole("gridcell");
   const count = await cells.count();
   expect([365, 366]).toContain(count);
