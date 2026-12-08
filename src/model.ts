@@ -1,6 +1,6 @@
-export type NavItem = "Today" | "Focus" | "Library" | "Goals" | "Analytics";
+export type NavItem = "Today" | "Focus" | "Library" | "Identity" | "Analytics";
 
-export interface Identity { id: string; name: string; createdAt: string }
+export interface Identity { id: string; name: string; description: string; featured: boolean; archived: boolean; createdAt: string }
 export interface Habit {
   id: string; title: string; cue: string; identityId?: string; minimum: number; unit: string;
   frequency: "daily" | "weekdays"; createdAt: string; archived: boolean;
@@ -8,10 +8,10 @@ export interface Habit {
 export interface HabitLog { id: string; habitId: string; date: string; value: number; at: string }
 export interface Vote { id: string; habitId: string; identityId: string; date: string; at: string }
 export interface Book {
-  id: string; title: string; author: string; totalPages: number; currentPage: number;
+  id: string; title: string; author: string; totalUnits: number; currentUnit: number; unit: "chapters" | "pages";
   startedAt: string; finishedAt?: string; status: "reading" | "finished" | "paused";
 }
-export interface ReadingLog { id: string; bookId: string; date: string; fromPage: number; toPage: number; delta: number; at: string }
+export interface ReadingLog { id: string; bookId: string; date: string; fromUnit: number; toUnit: number; delta: number; unit: "chapters" | "pages"; at: string }
 export interface Goal {
   id: string; title: string; source: "manual" | "book" | "focus" | "habit"; sourceId?: string;
   target: number; unit: string; startValue: number; dueDate?: string; createdAt: string; archived: boolean;

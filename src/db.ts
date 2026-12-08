@@ -20,6 +20,31 @@ class PracticeDB extends Dexie {
       goals: "id, source, archived", goalEntries: "id, goalId, date",
       focusSessions: "id, endedAt", timer: "id",
     });
+    this.version(2).stores({
+      identities: "id, name, featured, archived",
+      books: "id, status, unit",
+      readingLogs: "id, bookId, date, unit",
+    }).upgrade(async (tx) => {
+      const identities = await tx.table("identities").toArray() as Array<{ id: string; createdAt: string }>;
+      identities.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      for (const [index, identity] of identities.entries()) {
+        await tx.table("identities").update(identity.id, { description: "", featured: index === 0, archived: false });
+      }
+      await tx.table("books").toCollection().modify((book: Record<string, unknown>) => {
+        book.unit = "pages";
+        book.totalUnits = book.totalPages;
+        book.currentUnit = book.currentPage;
+        delete book.totalPages;
+        delete book.currentPage;
+      });
+      await tx.table("readingLogs").toCollection().modify((log: Record<string, unknown>) => {
+        log.unit = "pages";
+        log.fromUnit = log.fromPage;
+        log.toUnit = log.toPage;
+        delete log.fromPage;
+        delete log.toPage;
+      });
+    });
   }
 }
 
@@ -36,7 +61,7 @@ export async function loadData(): Promise<AppData> {
 
 export async function exportData(): Promise<string> {
   const data = await loadData();
-  return JSON.stringify({ format: "personal-practice", version: 1, exportedAt: new Date().toISOString(), data }, null, 2);
+  return JSON.stringify({ format: "personal-practice", version: 2, exportedAt: new Date().toISOString(), data }, null, 2);
 }
 
 export async function clearData(): Promise<void> { await db.transaction("rw", db.tables, async () => { for (const table of db.tables) await table.clear(); }); }

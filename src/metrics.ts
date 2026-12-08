@@ -21,7 +21,7 @@ export function remainingSeconds(timer: TimerState | undefined, now = Date.now()
 }
 
 export function goalProgress(goal: Goal, data: AppData): number {
-  if (goal.source === "book") return data.books.find((book) => book.id === goal.sourceId)?.currentPage ?? 0;
+  if (goal.source === "book") return data.books.find((book) => book.id === goal.sourceId)?.currentUnit ?? 0;
   if (goal.source === "focus") return Math.floor(data.focusSessions.reduce((sum, session) => sum + session.elapsedSeconds, 0) / 60);
   if (goal.source === "habit") return data.habitLogs.filter((log) => log.habitId === goal.sourceId).length;
   return Math.max(0, goal.startValue + data.goalEntries.filter((entry) => entry.goalId === goal.id).reduce((sum, entry) => sum + entry.delta, 0));
@@ -31,7 +31,8 @@ export function dailySeries(data: AppData, days = 14, now = new Date()) {
   return lastDays(days, now).map((date) => ({
     date,
     habits: data.habitLogs.filter((log) => log.date === date).length,
-    pages: Math.max(0, data.readingLogs.filter((log) => log.date === date).reduce((sum, log) => sum + log.delta, 0)),
+    chapters: Math.max(0, data.readingLogs.filter((log) => log.date === date && log.unit === "chapters").reduce((sum, log) => sum + log.delta, 0)),
+    legacyPages: Math.max(0, data.readingLogs.filter((log) => log.date === date && log.unit === "pages").reduce((sum, log) => sum + log.delta, 0)),
     focusMinutes: Math.round(data.focusSessions.filter((session) => dateKey(new Date(session.endedAt)) === date).reduce((sum, session) => sum + session.elapsedSeconds, 0) / 60),
     votes: data.votes.filter((vote) => vote.date === date).length,
   }));
@@ -39,3 +40,26 @@ export function dailySeries(data: AppData, days = 14, now = new Date()) {
 
 export function bookProgress(current: number, total: number): number { return total > 0 ? Math.min(100, Math.max(0, current / total * 100)) : 0; }
 export function goalPercent(current: number, target: number): number { return target > 0 ? Math.min(100, Math.max(0, current / target * 100)) : 0; }
+
+export function activityForDate(data: AppData, date: string) {
+  const habits = data.habitLogs.filter((log) => log.date === date).length;
+  const votes = data.votes.filter((vote) => vote.date === date).length;
+  const reading = data.readingLogs.filter((log) => log.date === date && log.delta > 0).length;
+  const chapters = Math.max(0, data.readingLogs.filter((log) => log.date === date && log.unit === "chapters").reduce((sum, log) => sum + log.delta, 0));
+  const legacyPages = Math.max(0, data.readingLogs.filter((log) => log.date === date && log.unit === "pages").reduce((sum, log) => sum + log.delta, 0));
+  const sessions = data.focusSessions.filter((session) => dateKey(new Date(session.endedAt)) === date);
+  const focusMinutes = Math.round(sessions.reduce((sum, session) => sum + session.elapsedSeconds, 0) / 60);
+  const score = habits + votes + reading + sessions.length;
+  return { date, habits, votes, reading, chapters, legacyPages, focusMinutes, score, level: Math.min(4, score) };
+}
+
+export function activityStreak(data: AppData, now = new Date()): number {
+  const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (activityForDate(data, dateKey(cursor)).score === 0) cursor.setDate(cursor.getDate() - 1);
+  let streak = 0;
+  while (streak < 366 && activityForDate(data, dateKey(cursor)).score > 0) {
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}

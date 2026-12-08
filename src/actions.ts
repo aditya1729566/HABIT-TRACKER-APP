@@ -5,9 +5,22 @@ import type { Book, Goal, Habit, TimerState } from "./model";
 const id = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
 
-export async function addIdentity(name: string) {
+export async function addIdentity(name: string, description = "") {
   if (!name.trim()) throw new Error("Give this identity a name.");
-  await db.identities.add({ id: id(), name: name.trim(), createdAt: now() });
+  await db.transaction("rw", db.identities, async () => {
+    const first = (await db.identities.count()) === 0;
+    await db.identities.add({ id: id(), name: name.trim(), description: description.trim(), featured: first, archived: false, createdAt: now() });
+  });
+}
+
+export async function featureIdentity(identityId: string) {
+  await db.transaction("rw", db.identities, async () => {
+    const selected = await db.identities.get(identityId);
+    if (!selected || selected.archived) throw new Error("Choose an available identity.");
+    for (const identity of await db.identities.toArray()) {
+      if (identity.featured !== (identity.id === identityId)) await db.identities.update(identity.id, { featured: identity.id === identityId });
+    }
+  });
 }
 
 export async function addHabit(input: Pick<Habit, "title" | "cue" | "identityId" | "minimum" | "unit" | "frequency">) {
@@ -52,22 +65,22 @@ export async function toggleVote(habitId: string, date = dateKey()) {
   });
 }
 
-export async function addBook(input: Pick<Book, "title" | "author" | "totalPages">) {
+export async function addBook(input: Pick<Book, "title" | "author" | "totalUnits">) {
   if (!input.title.trim()) throw new Error("Give the book a title.");
-  if (!Number.isInteger(input.totalPages) || input.totalPages <= 0) throw new Error("Enter the total number of pages.");
-  await db.books.add({ ...input, title: input.title.trim(), author: input.author.trim(), id: id(), currentPage: 0, status: "reading", startedAt: now() });
+  if (!Number.isInteger(input.totalUnits) || input.totalUnits <= 0) throw new Error("Enter the total number of chapters.");
+  await db.books.add({ ...input, title: input.title.trim(), author: input.author.trim(), id: id(), currentUnit: 0, unit: "chapters", status: "reading", startedAt: now() });
 }
 
-export async function logReading(bookId: string, toPage: number) {
-  if (!Number.isInteger(toPage) || toPage < 0) throw new Error("Enter a whole page number.");
+export async function logReading(bookId: string, toUnit: number) {
+  if (!Number.isInteger(toUnit) || toUnit < 0) throw new Error("Enter a whole chapter or page number.");
   await db.transaction("rw", db.books, db.readingLogs, async () => {
     const book = await db.books.get(bookId);
     if (!book) throw new Error("Book not found.");
-    if (toPage > book.totalPages) throw new Error(`This book has ${book.totalPages} pages.`);
-    if (toPage === book.currentPage) throw new Error("Enter a different page to record progress.");
+    if (toUnit > book.totalUnits) throw new Error(`This book has ${book.totalUnits} ${book.unit}.`);
+    if (toUnit === book.currentUnit) throw new Error(`Enter a different ${book.unit === "chapters" ? "chapter" : "page"} to record progress.`);
     const at = now();
-    await db.readingLogs.add({ id: id(), bookId, date: dateKey(), fromPage: book.currentPage, toPage, delta: toPage - book.currentPage, at });
-    await db.books.put({ ...book, currentPage: toPage, status: toPage === book.totalPages ? "finished" : "reading", finishedAt: toPage === book.totalPages ? at : undefined });
+    await db.readingLogs.add({ id: id(), bookId, date: dateKey(), fromUnit: book.currentUnit, toUnit, delta: toUnit - book.currentUnit, unit: book.unit, at });
+    await db.books.put({ ...book, currentUnit: toUnit, status: toUnit === book.totalUnits ? "finished" : "reading", finishedAt: toUnit === book.totalUnits ? at : undefined });
   });
 }
 
