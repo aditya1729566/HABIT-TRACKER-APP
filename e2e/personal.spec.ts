@@ -50,7 +50,7 @@ test("timer persists and all primary views fit the requested viewport sizes", as
   await page.goto("/");
   await page.getByRole("spinbutton", { name: "Custom minutes" }).fill("");
   await expect(page.getByRole("button", { name: "Begin session" })).toBeDisabled();
-  await expect(page.locator(".dial-progress")).not.toHaveAttribute("stroke-dashoffset", "NaN");
+  await expect(page.locator(".dial-progress")).toHaveAttribute("stroke-dashoffset", "100");
   await page.getByRole("spinbutton", { name: "Custom minutes" }).fill("25");
   await page.getByRole("button", { name: "Begin session" }).click();
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();

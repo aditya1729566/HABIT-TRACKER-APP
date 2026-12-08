@@ -12,7 +12,7 @@ export function TimerDial({ timer, now, duration, onDuration, mode, onMode, labe
 }) {
   const seconds = timer ? remainingSeconds(timer, now) : Math.max(0, duration * 60);
   const total = Math.max(1, timer?.durationSeconds ?? duration * 60);
-  const percent = Math.max(0, Math.min(1, (total - seconds) / total));
+  const percent = timer ? Math.max(0, Math.min(1, (total - seconds) / total)) : 0;
   const clock = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
   return <section className={`timer-panel ${compact ? "compact" : ""}`} aria-label="Focus timer">
     <div className="timer-panel-top"><div><span className="kicker">THE FOCUS ROOM</span><h2>Give this moment your attention.</h2></div><span className="timer-state"><span className={`state-dot ${timer?.status === "running" ? "live" : ""}`}/>{timer ? timer.status : "READY"}</span></div>
