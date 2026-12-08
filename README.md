@@ -16,11 +16,11 @@ Open `http://localhost:3000`.
 - Daily or weekday habits and the effort you actually recorded.
 - Multiple identities. Feature one, link habits to each, and cast a voluntary vote after completing a linked habit.
 - Focus and break timers. Finished focus sessions appear in Analytics; an active timer resumes after reload.
-- Books by chapter count, chapter updates and corrections, and finished books. Earlier page based books remain intact as legacy records.
+- Books by chapter count, chapter updates and corrections, and finished books.
 - A full year activity calendar with daily intensity, selected day detail, yearly active days, and a current streak.
 - Habit completions, votes, focus minutes and chapters in Analytics. Empty dates mean no activity was recorded.
 
-Progress is stored in this browser's IndexedDB. It is private to that browser profile and does not sync between devices. Export JSON from Analytics before clearing browser storage or moving devices. The app has no account or server database. Goals from earlier versions remain in the database and exports, but are no longer shown in the interface.
+Progress is stored in this browser's IndexedDB. It is private to that browser profile and does not sync between devices. The version 3 database upgrade clears existing records once, as requested for the personal installation; activity added after that upgrade persists normally. The app has no account, server database, or automatic backup. Use Export JSON in Analytics to keep a copy of new progress before clearing browser storage or moving devices.
 
 ## Checks
 

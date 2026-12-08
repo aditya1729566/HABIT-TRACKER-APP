@@ -45,6 +45,13 @@ class PracticeDB extends Dexie {
         delete log.toPage;
       });
     });
+    // One-time reset requested for the existing personal installation.
+    // New records written after this upgrade are retained normally.
+    this.version(3).stores({}).upgrade(async (tx) => {
+      for (const name of ["identities", "habits", "habitLogs", "votes", "books", "readingLogs", "goals", "goalEntries", "focusSessions", "timer"]) {
+        await tx.table(name).clear();
+      }
+    });
   }
 }
 
