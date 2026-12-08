@@ -71,3 +71,73 @@ test("timer persists and all primary views fit supported viewport sizes", async 
     }
   }
 });
+
+test("book editing, completion, removal and the 56-book milestone", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Library", exact: true }).filter({ visible: true }).first().click();
+  await expect(page.getByRole("heading", { name: "56 books by 2027" })).toBeVisible();
+  await page.getByRole("button", { name: "Add a book" }).first().click();
+  let dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Book title" }).fill("First draft");
+  await dialog.getByRole("spinbutton", { name: "Number of chapters" }).fill("4");
+  await dialog.getByRole("button", { name: "Add to shelf" }).click();
+  await page.getByRole("button", { name: "Edit First draft" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Book title" }).fill("A finished book");
+  await dialog.getByRole("spinbutton", { name: "Number of chapters" }).fill("2");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Update reading progress for A finished book" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByRole("spinbutton", { name: "Which chapter have you finished?" }).fill("2");
+  await dialog.getByRole("button", { name: "Save chapter" }).click();
+  dialog = page.getByRole("dialog", { name: "Book finished." });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".celebration-particles i")).toHaveCount(32);
+  await dialog.getByRole("button", { name: "Back to library" }).click();
+  await expect(page.getByRole("img", { name: "1 of 56 books finished by the end of 2027" })).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Library", exact: true }).filter({ visible: true }).first().click();
+  await expect(page.getByRole("button", { name: "Edit A finished book" })).toBeVisible();
+  await page.getByRole("button", { name: "Remove A finished book" }).click();
+  dialog = page.getByRole("dialog", { name: "Remove book" });
+  await expect(dialog).toContainText("its reading history");
+  await dialog.getByRole("button", { name: "Remove book" }).click();
+  await expect(page.getByRole("img", { name: "0 of 56 books finished by the end of 2027" })).toBeVisible();
+  await expect(page.getByText("Your reading updates will appear here.")).toBeVisible();
+
+  await page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("personal-practice-v1");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction("books", "readwrite");
+      const store = transaction.objectStore("books");
+      for (let index = 0; index < 55; index++) {
+        store.put({ id: `seed-${index}`, title: `Book ${index + 1}`, author: "", totalUnits: 1, currentUnit: 1, unit: "chapters", startedAt: "2026-01-01T00:00:00.000Z", finishedAt: "2026-01-02T00:00:00.000Z", status: "finished" });
+      }
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+    database.close();
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Library", exact: true }).filter({ visible: true }).first().click();
+  await expect(page.getByRole("img", { name: "55 of 56 books finished by the end of 2027" })).toBeVisible();
+  await page.getByRole("button", { name: "Add a book" }).first().click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Book title" }).fill("The final book");
+  await dialog.getByRole("spinbutton", { name: "Number of chapters" }).fill("1");
+  await dialog.getByRole("button", { name: "Add to shelf" }).click();
+  await page.getByRole("button", { name: "Update reading progress for The final book" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByRole("spinbutton", { name: "Which chapter have you finished?" }).fill("1");
+  await dialog.getByRole("button", { name: "Save chapter" }).click();
+  dialog = page.getByRole("dialog", { name: "56 books. Done." });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".celebration-particles i")).toHaveCount(90);
+  await dialog.getByRole("button", { name: "Back to library" }).click();
+  await expect(page.getByRole("img", { name: "56 of 56 books finished by the end of 2027" })).toBeVisible();
+  await expect(page.getByText("Target reached.")).toBeVisible();
+});

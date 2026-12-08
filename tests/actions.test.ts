@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db, clearData, loadData } from "@/db";
 import * as actions from "@/actions";
-import { activityForDate, activityStreak, dateKey } from "@/metrics";
+import { BOOK_TARGET, activityForDate, activityStreak, booksFinishedByDeadline, dateKey } from "@/metrics";
 
 beforeEach(async () => { await clearData(); });
 
@@ -35,6 +35,30 @@ describe("personal tracking", () => {
     expect((await db.readingLogs.toArray()).map((log) => log.delta).sort((a, b) => a - b)).toEqual([-1, 4]);
     await actions.logReading(book.id, 12);
     expect((await db.books.get(book.id))?.status).toBe("finished");
+  });
+  it("edits a book without losing reading history and removes related records together", async () => {
+    await actions.addBook({ title: "Original", author: "", totalUnits: 4 });
+    const book = (await db.books.toArray())[0];
+    await actions.logReading(book.id, 3);
+    await expect(actions.updateBook(book.id, { title: "Revised", author: "Author", totalUnits: 2 })).rejects.toThrow(/already recorded/);
+    const completed = await actions.updateBook(book.id, { title: "Revised", author: "Author", totalUnits: 3 });
+    expect(completed.completedNow).toBe(true);
+    expect(booksFinishedByDeadline(await db.books.toArray())).toBe(1);
+    await actions.updateBook(book.id, { title: "Revised", author: "Author", totalUnits: 5 });
+    expect(booksFinishedByDeadline(await db.books.toArray())).toBe(0);
+    expect(await db.readingLogs.count()).toBe(1);
+    await actions.removeBook(book.id);
+    expect(await db.books.count()).toBe(0);
+    expect(await db.readingLogs.count()).toBe(0);
+  });
+  it("counts the 56-book target only through the end of 2027", async () => {
+    await actions.addBook({ title: "Example", author: "", totalUnits: 1 });
+    const book = (await db.books.toArray())[0];
+    await actions.logReading(book.id, 1);
+    expect(booksFinishedByDeadline(await db.books.toArray())).toBe(1);
+    await db.books.update(book.id, { finishedAt: "2028-01-02T00:00:00.000Z" });
+    expect(booksFinishedByDeadline(await db.books.toArray())).toBe(0);
+    expect(BOOK_TARGET).toBe(56);
   });
   it("counts recorded activity by calendar day and carries a streak across a year boundary", async () => {
     await actions.addHabit({ title: "Read", cue: "", minimum: 1, unit: "chapters", frequency: "daily" });

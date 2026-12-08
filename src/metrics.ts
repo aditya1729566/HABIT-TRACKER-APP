@@ -1,4 +1,11 @@
-import type { AppData, Goal, TimerState } from "./model";
+import type { AppData, Book, Goal, TimerState } from "./model";
+
+export const BOOK_TARGET = 56;
+export const BOOK_TARGET_DEADLINE = "2027-12-31";
+
+export function booksFinishedByDeadline(books: Book[]): number {
+  return books.filter((book) => book.status === "finished" && (!book.finishedAt || dateKey(new Date(book.finishedAt)) <= BOOK_TARGET_DEADLINE)).length;
+}
 
 export function dateKey(date = new Date()): string {
   const y = date.getFullYear();

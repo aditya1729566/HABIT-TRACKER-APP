@@ -51,16 +51,17 @@ export function IdentityForm({ onSave }: { onSave: (name: string, description: s
   </form>;
 }
 
-export function BookForm({ onSave }: { onSave: (input: Pick<Book, "title" | "author" | "totalUnits">) => void }) {
-  const [title, setTitle] = useState("");
-  const [author, setAuthor] = useState("");
-  const [totalUnits, setTotalUnits] = useState(12);
+export function BookForm({ book, onSave }: { book?: Book; onSave: (input: Pick<Book, "title" | "author" | "totalUnits">) => void }) {
+  const [title, setTitle] = useState(book?.title ?? "");
+  const [author, setAuthor] = useState(book?.author ?? "");
+  const [totalUnits, setTotalUnits] = useState(book?.totalUnits ?? 12);
   function submit(event: FormEvent) { event.preventDefault(); onSave({ title, author, totalUnits }); }
   return <form onSubmit={submit} className="form-stack">
+    {book && <p className="form-intro">{book.currentUnit} {book.unit} recorded. The total cannot be less than this.</p>}
     <label className="field"><span>Book title</span><input autoFocus required value={title} onChange={(event) => setTitle(event.target.value)} placeholder="The book you are reading"/></label>
     <label className="field"><span>Author</span><input value={author} onChange={(event) => setAuthor(event.target.value)} placeholder="Author name"/></label>
-    <label className="field"><span>Number of chapters</span><input type="number" min="1" step="1" required value={totalUnits} onChange={(event) => setTotalUnits(Number(event.target.value))}/></label>
-    <div className="form-footer"><button className="btn btn-light">Add to shelf <ArrowRight size={17}/></button></div>
+    <label className="field"><span>{book?.unit === "pages" ? "Total pages" : "Number of chapters"}</span><input type="number" min={Math.max(1, book?.currentUnit ?? 1)} step="1" required value={totalUnits} onChange={(event) => setTotalUnits(Number(event.target.value))}/></label>
+    <div className="form-footer"><button className="btn btn-light">{book ? "Save changes" : "Add to shelf"} <ArrowRight size={17}/></button></div>
   </form>;
 }
 

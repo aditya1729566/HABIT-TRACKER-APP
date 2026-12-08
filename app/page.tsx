@@ -5,14 +5,15 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Activity, ArrowRight, BookOpen, ChartNoAxesCombined, Check, ChevronRight, Clock3, Download, Fingerprint, House, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { db, clearData, exportData, loadData } from "@/db";
 import * as actions from "@/actions";
-import { bookProgress, dailySeries, dateKey } from "@/metrics";
+import { BOOK_TARGET, BOOK_TARGET_DEADLINE, bookProgress, booksFinishedByDeadline, dailySeries, dateKey } from "@/metrics";
 import type { AppData, Book, Habit, NavItem } from "@/model";
 import { TimerDial } from "@/TimerDial";
 import { Modal } from "@/Modal";
 import { BookForm, HabitForm, IdentityForm, ReadingForm } from "@/Forms";
 import { ActivityCalendar } from "@/ActivityCalendar";
+import { BookCelebration, ReadingTarget, type BookCelebrationState } from "@/ReadingMilestones";
 
-type ModalState = { type: "habit" | "identity" | "book" | "reading" | "habitEffort" | "delete"; id?: string } | null;
+type ModalState = { type: "habit" | "identity" | "book" | "editBook" | "removeBook" | "reading" | "habitEffort" | "delete"; id?: string } | null;
 const nav: { label: NavItem; icon: typeof House }[] = [
   { label: "Today", icon: House }, { label: "Focus", icon: Clock3 }, { label: "Library", icon: BookOpen }, { label: "Identity", icon: Fingerprint }, { label: "Analytics", icon: ChartNoAxesCombined },
 ];
@@ -29,9 +30,9 @@ function Empty({ title, detail, action }: { title: string; detail: string; actio
   return <div className="empty"><h3>{title}</h3><p>{detail}</p>{action}</div>;
 }
 
-function BookCard({ book, onLog }: { book: Book; onLog: () => void }) {
+function BookCard({ book, onLog, onEdit, onRemove }: { book: Book; onLog: () => void; onEdit: () => void; onRemove: () => void }) {
   const percent = bookProgress(book.currentUnit, book.totalUnits);
-  return <article className="book-card"><div className="book-cover"><span>{book.status === "finished" ? "Finished" : book.status === "paused" ? "Paused" : "Reading"}</span><div><BookOpen size={23} strokeWidth={1.2}/><h3>{book.title}</h3><p>{book.author || "Unknown author"}</p></div><i>{String(Math.round(percent)).padStart(2, "0")}%</i></div><div className="book-info"><div><strong>{book.currentUnit} <span>/ {book.totalUnits} {book.unit}</span></strong><small>{book.status === "finished" ? "Finished" : `${book.totalUnits - book.currentUnit} ${book.unit} to go`}</small></div><button className="icon-control" onClick={onLog} aria-label={`Update reading progress for ${book.title}`}><ArrowRight size={19}/></button></div><div className="progress-track"><span style={{ width: `${percent}%` }}/></div></article>;
+  return <article className="book-card"><div className="book-cover"><span>{book.status === "finished" ? "Finished" : book.status === "paused" ? "Paused" : "Reading"}</span><div><BookOpen size={23} strokeWidth={1.2}/><h3>{book.title}</h3><p>{book.author || "Unknown author"}</p></div><i>{String(Math.round(percent)).padStart(2, "0")}%</i></div><div className="book-info"><div><strong>{book.currentUnit} <span>/ {book.totalUnits} {book.unit}</span></strong><small>{book.status === "finished" ? "Finished" : `${book.totalUnits - book.currentUnit} ${book.unit} to go`}</small></div><button className="icon-control" onClick={onLog} aria-label={`Update reading progress for ${book.title}`}><ArrowRight size={19}/></button></div><div className="progress-track"><span style={{ width: `${percent}%` }}/></div><div className="book-actions"><button onClick={onEdit} aria-label={`Edit ${book.title}`}>Edit</button><button onClick={onRemove} aria-label={`Remove ${book.title}`}>Remove</button></div></article>;
 }
 
 function VoteTray({ data, today, onVote, onIdentity }: { data: AppData; today: string; onVote: (habitId: string) => void; onIdentity: () => void }) {
@@ -51,6 +52,7 @@ export default function Page() {
   const [timerMode, setTimerMode] = useState<"focus" | "break">("focus");
   const [timerLabel, setTimerLabel] = useState("");
   const [storageError, setStorageError] = useState("");
+  const [celebration, setCelebration] = useState<BookCelebrationState | null>(null);
 
   useEffect(() => {
     db.open().then(() => actions.reconcileTimer()).catch((error) => setStorageError(error instanceof Error ? error.message : "Browser storage is unavailable."));
@@ -63,6 +65,21 @@ export default function Page() {
   async function run(job: () => Promise<unknown>, success: string, close = true) {
     try { await job(); setNotice(success); if (close) setModal(null); }
     catch (error) { setNotice(error instanceof Error ? error.message : "Could not save this change."); }
+  }
+
+  async function saveBookChange(job: () => Promise<{ book: Book; completedNow: boolean }>, success: string) {
+    try {
+      const result = await job();
+      setModal(null);
+      if (result.completedNow) {
+        const finished = booksFinishedByDeadline(await db.books.toArray());
+        const countsTowardTarget = !result.book.finishedAt || dateKey(new Date(result.book.finishedAt)) <= BOOK_TARGET_DEADLINE;
+        setCelebration({ title: result.book.title, finished, countsTowardTarget, milestone: countsTowardTarget && finished === BOOK_TARGET });
+        setNotice("");
+      } else setNotice(success);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not save this book.");
+    }
   }
 
   if (storageError) return <main className="storage-error"><h1>Local storage is unavailable</h1><p>Your browser cannot save progress right now. Check storage settings and reload.</p><small>{storageError}</small></main>;
@@ -93,8 +110,9 @@ export default function Page() {
       {view === "Focus" && <><Heading title="Focus"/><TimerDial {...timerProps}/><div className="focus-stats"><div><span className="stat-label">Total focus</span><strong>{totalFocus}<small> min</small></strong></div><div><span className="stat-label">Sessions finished</span><strong>{data.focusSessions.length}</strong></div><div><span className="stat-label">This week</span><strong>{week.reduce((sum, day) => sum + day.focusMinutes, 0)}<small> min</small></strong></div></div><section className="panel recent-panel"><SectionHeading title="Recent sessions" />{data.focusSessions.length ? <div className="simple-list">{[...data.focusSessions].sort((a, b) => b.endedAt.localeCompare(a.endedAt)).slice(0, 8).map((session) => <div key={session.id}><div><strong>{session.label}</strong><small>{new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(session.endedAt))}</small></div><span>{Math.round(session.elapsedSeconds / 60)} min</span></div>)}</div> : <Empty title="No sessions yet" detail="Start a focus timer to record a session."/>}</section></>}
       {view === "Library" && <>
         <Heading title="Library" detail="Track books by chapter." action={<button className="btn btn-light" onClick={() => setModal({ type: "book" })}><Plus size={17}/> Add a book</button>}/>
+        <ReadingTarget books={data.books}/>
         <div className="library-summary"><div><span>Books</span><strong>{data.books.length}</strong></div><div><span>Chapters read</span><strong>{chaptersRead}</strong></div><div><span>Finished</span><strong>{data.books.filter((book) => book.status === "finished").length}</strong></div></div>
-        {data.books.length ? <div className="book-grid">{[...data.books].sort((a, b) => Number(a.status === "finished") - Number(b.status === "finished")).map((book) => <BookCard key={book.id} book={book} onLog={() => setModal({ type: "reading", id: book.id })}/>)}</div> : <Empty title="No books yet" detail="Add a book to start tracking chapters."/>}
+        {data.books.length ? <div className="book-grid">{[...data.books].sort((a, b) => Number(a.status === "finished") - Number(b.status === "finished")).map((book) => <BookCard key={book.id} book={book} onLog={() => setModal({ type: "reading", id: book.id })} onEdit={() => setModal({ type: "editBook", id: book.id })} onRemove={() => setModal({ type: "removeBook", id: book.id })}/>)}</div> : <Empty title="No books yet" detail="Add a book to start tracking chapters."/>}
         {legacyPagesRead > 0 && <p className="legacy-note">Your earlier page-based books are preserved. {legacyPagesRead} pages are tracked separately from chapters.</p>}
         <section className="panel recent-panel"><SectionHeading title="Reading log" />{data.readingLogs.length ? <div className="simple-list">{[...data.readingLogs].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12).map((log) => <div key={log.id}><div><strong>{data.books.find((book) => book.id === log.bookId)?.title || "Book"}</strong><small>{log.date} · {log.unit === "chapters" ? "chapter" : "page"} {log.fromUnit} → {log.toUnit}</small></div><span>{log.delta > 0 ? "+" : ""}{log.delta} {log.unit}</span></div>)}</div> : <p className="quiet-note">Your reading updates will appear here.</p>}</section>
       </>}
@@ -118,7 +136,8 @@ export default function Page() {
       </>}
       <footer className="app-footer"><button onClick={() => setModal({ type: "delete" })}><Trash2 size={14}/> Delete local data</button></footer>
     </main><nav className="mobile-nav" aria-label="Mobile navigation">{nav.map(({ label, icon: Icon }) => <button key={label} className={view === label ? "active" : ""} aria-current={view === label ? "page" : undefined} onClick={() => setView(label)}><Icon size={20}/><span>{label}</span></button>)}</nav>
-    {modal && <Modal key={`${modal.type}:${modal.id ?? "new"}`} title={{ habit: "Create a habit", identity: "Add an identity", book: "Add a book", reading: "Update your reading", habitEffort: "Record your effort", delete: "Delete local data" }[modal.type]} onClose={() => setModal(null)}>{modal.type === "habit" && <HabitForm identities={data.identities} selectedIdentityId={modal.id} onSave={(input) => void run(() => actions.addHabit(input), "Habit created.")}/>} {modal.type === "book" && <BookForm onSave={(input) => void run(() => actions.addBook(input), "Book added to your shelf.")}/>} {modal.type === "reading" && data.books.find((book) => book.id === modal.id) && <ReadingForm book={data.books.find((book) => book.id === modal.id)!} onSave={(unit) => void run(() => actions.logReading(modal.id!, unit), "Reading progress saved.")}/>} {modal.type === "identity" && <IdentityForm onSave={(name, description) => void run(() => actions.addIdentity(name, description), "Identity created.")}/>} {modal.type === "habitEffort" && <EffortForm habit={data.habits.find((habit) => habit.id === modal.id)} completed={data.habitLogs.some((log) => log.id === `${modal.id}:${today}`)} onSave={(value) => void run(() => actions.toggleHabit(modal.id!, value), "Habit updated.")}/>} {modal.type === "delete" && <div className="form-stack"><p className="form-intro">This permanently removes your local habits, identities, books, votes, sessions and history from this browser. Export first if you need a copy.</p><div className="form-footer"><button className="btn btn-outline" onClick={() => setModal(null)}>Keep my data</button><button className="btn btn-light" onClick={() => void run(clearData, "Local data deleted.")}>Delete everything</button></div></div>}</Modal>}
+    {modal && <Modal key={`${modal.type}:${modal.id ?? "new"}`} title={{ habit: "Create a habit", identity: "Add an identity", book: "Add a book", editBook: "Edit book", removeBook: "Remove book", reading: "Update your reading", habitEffort: "Record your effort", delete: "Delete local data" }[modal.type]} onClose={() => setModal(null)}>{modal.type === "habit" && <HabitForm identities={data.identities} selectedIdentityId={modal.id} onSave={(input) => void run(() => actions.addHabit(input), "Habit created.")}/>} {modal.type === "book" && <BookForm onSave={(input) => void run(() => actions.addBook(input), "Book added to your shelf.")}/>} {modal.type === "reading" && data.books.find((book) => book.id === modal.id) && <ReadingForm book={data.books.find((book) => book.id === modal.id)!} onSave={(unit) => void saveBookChange(() => actions.logReading(modal.id!, unit), "Reading progress saved.")}/>} {modal.type === "editBook" && data.books.find((book) => book.id === modal.id) && <BookForm book={data.books.find((book) => book.id === modal.id)!} onSave={(input) => void saveBookChange(() => actions.updateBook(modal.id!, input), "Book updated.")}/>} {modal.type === "removeBook" && <div className="form-stack"><p className="form-intro">Remove “{data.books.find((book) => book.id === modal.id)?.title}” and its reading history? This cannot be undone.</p><div className="form-footer"><button className="btn btn-outline" onClick={() => setModal(null)}>Cancel</button><button className="btn btn-light" onClick={() => void run(() => actions.removeBook(modal.id!), "Book removed.")}>Remove book</button></div></div>} {modal.type === "identity" && <IdentityForm onSave={(name, description) => void run(() => actions.addIdentity(name, description), "Identity created.")}/>} {modal.type === "habitEffort" && <EffortForm habit={data.habits.find((habit) => habit.id === modal.id)} completed={data.habitLogs.some((log) => log.id === `${modal.id}:${today}`)} onSave={(value) => void run(() => actions.toggleHabit(modal.id!, value), "Habit updated.")}/>} {modal.type === "delete" && <div className="form-stack"><p className="form-intro">This permanently removes your local habits, identities, books, votes, sessions and history from this browser. Export first if you need a copy.</p><div className="form-footer"><button className="btn btn-outline" onClick={() => setModal(null)}>Keep my data</button><button className="btn btn-light" onClick={() => void run(clearData, "Local data deleted.")}>Delete everything</button></div></div>}</Modal>}
+    {celebration && <BookCelebration state={celebration} onClose={() => setCelebration(null)}/>}
   </div>;
 }
 

@@ -16,7 +16,8 @@ Open `http://localhost:3000`.
 - Daily or weekday habits and the effort you actually recorded.
 - Multiple identities. Feature one, link habits to each, and cast a voluntary vote after completing a linked habit.
 - Focus and break timers. Finished focus sessions appear in Analytics; an active timer resumes after reload.
-- Books by chapter count, chapter updates and corrections, and finished books.
+- Books by chapter count, chapter updates and corrections, plus edit and remove controls. Removing a book also removes its reading log.
+- A Library target of 56 finished books by 31 December 2027. Finishing a book plays a celebration; reaching the target plays a larger one. Only books finished by the deadline count.
 - A full year activity calendar with daily intensity, selected day detail, yearly active days, and a current streak.
 - Habit completions, votes, focus minutes and chapters in Analytics. Empty dates mean no activity was recorded.
 
@@ -31,4 +32,4 @@ npm test
 npm run test:e2e
 ```
 
-The browser suite runs Chromium, Firefox and WebKit at desktop and phone widths. It tests identity selection, voting, chapter logging, the calendar, timer persistence, and responsive overflow.
+The browser suite runs Chromium, Firefox and WebKit at desktop and phone widths. It tests identity selection, voting, chapter logging, book editing and removal, the 56-book milestone, the calendar, timer persistence, and responsive overflow.

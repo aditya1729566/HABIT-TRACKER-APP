@@ -71,16 +71,49 @@ export async function addBook(input: Pick<Book, "title" | "author" | "totalUnits
   await db.books.add({ ...input, title: input.title.trim(), author: input.author.trim(), id: id(), currentUnit: 0, unit: "chapters", status: "reading", startedAt: now() });
 }
 
-export async function logReading(bookId: string, toUnit: number) {
+export async function updateBook(bookId: string, input: Pick<Book, "title" | "author" | "totalUnits">): Promise<{ book: Book; completedNow: boolean }> {
+  if (!input.title.trim()) throw new Error("Give the book a title.");
+  if (!Number.isInteger(input.totalUnits) || input.totalUnits <= 0) throw new Error("Enter a valid chapter count.");
+  return db.transaction("rw", db.books, async () => {
+    const book = await db.books.get(bookId);
+    if (!book) throw new Error("Book not found.");
+    if (input.totalUnits < book.currentUnit) throw new Error(`Total ${book.unit} cannot be less than the ${book.currentUnit} already recorded.`);
+    const finished = book.currentUnit === input.totalUnits;
+    const updated: Book = {
+      ...book, title: input.title.trim(), author: input.author.trim(), totalUnits: input.totalUnits,
+      status: finished ? "finished" : book.status === "finished" ? "reading" : book.status,
+      finishedAt: finished ? book.finishedAt ?? now() : undefined,
+    };
+    await db.books.put(updated);
+    return { book: updated, completedNow: book.status !== "finished" && updated.status === "finished" };
+  });
+}
+
+export async function removeBook(bookId: string): Promise<void> {
+  await db.transaction("rw", db.books, db.readingLogs, db.goals, db.goalEntries, async () => {
+    if (!(await db.books.get(bookId))) throw new Error("Book not found.");
+    const linkedGoals = await db.goals.filter((goal) => goal.source === "book" && goal.sourceId === bookId).toArray();
+    for (const goal of linkedGoals) {
+      await db.goalEntries.where("goalId").equals(goal.id).delete();
+      await db.goals.delete(goal.id);
+    }
+    await db.readingLogs.where("bookId").equals(bookId).delete();
+    await db.books.delete(bookId);
+  });
+}
+
+export async function logReading(bookId: string, toUnit: number): Promise<{ book: Book; completedNow: boolean }> {
   if (!Number.isInteger(toUnit) || toUnit < 0) throw new Error("Enter a whole chapter or page number.");
-  await db.transaction("rw", db.books, db.readingLogs, async () => {
+  return db.transaction("rw", db.books, db.readingLogs, async () => {
     const book = await db.books.get(bookId);
     if (!book) throw new Error("Book not found.");
     if (toUnit > book.totalUnits) throw new Error(`This book has ${book.totalUnits} ${book.unit}.`);
     if (toUnit === book.currentUnit) throw new Error(`Enter a different ${book.unit === "chapters" ? "chapter" : "page"} to record progress.`);
     const at = now();
     await db.readingLogs.add({ id: id(), bookId, date: dateKey(), fromUnit: book.currentUnit, toUnit, delta: toUnit - book.currentUnit, unit: book.unit, at });
-    await db.books.put({ ...book, currentUnit: toUnit, status: toUnit === book.totalUnits ? "finished" : "reading", finishedAt: toUnit === book.totalUnits ? at : undefined });
+    const updated: Book = { ...book, currentUnit: toUnit, status: toUnit === book.totalUnits ? "finished" : "reading", finishedAt: toUnit === book.totalUnits ? at : undefined };
+    await db.books.put(updated);
+    return { book: updated, completedNow: book.status !== "finished" && updated.status === "finished" };
   });
 }
 
