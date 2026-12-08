@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { db, clearData, loadData } from "@/db";
 import * as actions from "@/actions";
 import { BOOK_TARGET, activityForDate, activityStreak, booksFinishedByDeadline, dateKey } from "@/metrics";
+import { addDays, isHabitDue, recoveryCandidates } from "@/habitInsights";
 
 beforeEach(async () => { await clearData(); });
 
@@ -48,6 +49,38 @@ describe("personal tracking", () => {
     const zero = (await db.habits.toArray()).find((item) => item.title === "Cigarettes")!;
     await actions.recordLimitHabit(zero.id, 0, "2026-12-08");
     expect((await db.habitLogs.get(`${zero.id}:2026-12-08`))?.met).toBe(true);
+  });
+  it("records one small restart, then removes and restores a habit without deleting history", async () => {
+    const today = dateKey();
+    await actions.addHabit({ title: "Practice guitar", cue: "After dinner", minimum: 30, unit: "minutes", frequency: "daily", recoveryAction: "Play for two minutes" });
+    const habit = (await db.habits.toArray())[0];
+    await db.habits.update(habit.id, { createdAt: new Date(`${addDays(today, -3)}T12:00:00`).toISOString() });
+    expect(recoveryCandidates(await loadData(), today)).toHaveLength(1);
+    await actions.recordRecovery(habit.id, "time", today);
+    await actions.recordRecovery(habit.id, "time", today);
+    expect(await db.recoveryLogs.count()).toBe(1);
+    expect(activityForDate(await loadData(), today)).toMatchObject({ habits: 0, recoveries: 1, level: 1 });
+    await actions.toggleHabit(habit.id, 30, today);
+    await actions.archiveHabit(habit.id);
+    expect((await db.habits.get(habit.id))?.archived).toBe(true);
+    expect(await db.habitLogs.count()).toBe(1);
+    expect(await db.recoveryLogs.count()).toBe(1);
+    await actions.restoreHabit(habit.id);
+    expect(isHabitDue((await db.habits.get(habit.id))!, today)).toBe(true);
+  });
+
+  it("updates a Sunday report after corrections without making duplicate reports", async () => {
+    await actions.addHabit({ title: "Write", cue: "Morning", minimum: 1, unit: "pages", frequency: "daily" });
+    const habit = (await db.habits.toArray())[0];
+    await db.habits.update(habit.id, { createdAt: "2026-11-30T12:00:00.000Z" });
+    await actions.toggleHabit(habit.id, 1, "2026-12-01");
+    await actions.ensureWeeklyReports(new Date(2026, 11, 7, 9));
+    expect((await db.weeklyReports.get("2026-12-06"))?.completed).toBe(1);
+    const count = await db.weeklyReports.count();
+    await actions.toggleHabit(habit.id, 1, "2026-12-01");
+    await actions.ensureWeeklyReports(new Date(2026, 11, 7, 9));
+    expect(await db.weeklyReports.count()).toBe(count);
+    expect((await db.weeklyReports.get("2026-12-06"))?.completed).toBe(0);
   });
   it("records chapter progress, corrections and completion", async () => {
     await actions.addBook({ title: "A book", author: "Someone", totalUnits: 12 });

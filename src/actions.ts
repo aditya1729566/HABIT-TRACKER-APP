@@ -1,6 +1,7 @@
-import { db } from "./db";
+import { db, loadData } from "./db";
+import { addDays, generateWeeklyReport, isHabitDue, recoveryActionFor, reportableSundays } from "./habitInsights";
 import { dateKey, remainingSeconds } from "./metrics";
-import { JOURNAL_METRICS, type Book, type Goal, type Habit, type JournalEntry, type JournalRatings, type TimerState } from "./model";
+import { JOURNAL_METRICS, type Book, type Goal, type Habit, type JournalEntry, type JournalRatings, type RecoveryObstacle, type TimerState, type WeeklyReport } from "./model";
 
 const id = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -23,13 +24,68 @@ export async function featureIdentity(identityId: string) {
   });
 }
 
-export async function addHabit(input: Pick<Habit, "title" | "cue" | "identityId" | "minimum" | "unit" | "frequency" | "kind" | "limit" | "limitMode">) {
+export async function addHabit(input: Pick<Habit, "title" | "cue" | "identityId" | "minimum" | "unit" | "frequency" | "kind" | "limit" | "limitMode" | "recoveryAction">) {
   if (!input.title.trim()) throw new Error("Name the action.");
+  if ((input.recoveryAction?.length ?? 0) > 180) throw new Error("Keep the recovery action under 180 characters.");
   if (input.kind === "limit") {
     if (!Number.isFinite(input.limit) || input.limit === undefined || input.limit < 0) throw new Error("Set a limit of zero or more.");
     if ((input.limitMode ?? "under") === "under" && input.limit === 0) throw new Error("Use 'At most' for a zero limit.");
   } else if (!Number.isFinite(input.minimum) || input.minimum <= 0) throw new Error("Set a minimum greater than zero.");
-  await db.habits.add({ ...input, id: id(), title: input.title.trim(), cue: input.cue.trim(), unit: input.unit.trim() || "times", kind: input.kind ?? "build", limitMode: input.kind === "limit" ? input.limitMode ?? "under" : undefined, limit: input.kind === "limit" ? input.limit : undefined, createdAt: now(), archived: false });
+  await db.habits.add({ ...input, id: id(), title: input.title.trim(), cue: input.cue.trim(), unit: input.unit.trim() || "times", kind: input.kind ?? "build", limitMode: input.kind === "limit" ? input.limitMode ?? "under" : undefined, limit: input.kind === "limit" ? input.limit : undefined, recoveryAction: input.recoveryAction?.trim(), createdAt: now(), archived: false });
+}
+
+export async function archiveHabit(habitId: string) {
+  await db.transaction("rw", db.habits, db.habitLogs, db.recoveryLogs, async () => {
+    const habit = await db.habits.get(habitId);
+    if (!habit) throw new Error("Habit not found.");
+    if (habit.archived) return;
+    const today = dateKey();
+    const recorded = Boolean(await db.habitLogs.get(`${habitId}:${today}`)) || Boolean(await db.recoveryLogs.get(`${habitId}:${today}`));
+    await db.habits.put({ ...habit, archived: true, inactivePeriods: [...(habit.inactivePeriods ?? []), { from: recorded ? addDays(today, 1) : today }] });
+  });
+}
+
+export async function restoreHabit(habitId: string) {
+  await db.transaction("rw", db.habits, async () => {
+    const habit = await db.habits.get(habitId);
+    if (!habit) throw new Error("Habit not found.");
+    if (!habit.archived) return;
+    const periods = [...(habit.inactivePeriods ?? [])];
+    const open = periods.findLastIndex((period) => !period.to);
+    if (open >= 0) periods[open] = { ...periods[open], to: dateKey() };
+    await db.habits.put({ ...habit, archived: false, inactivePeriods: periods });
+  });
+}
+
+export async function recordRecovery(habitId: string, obstacle?: RecoveryObstacle, date = dateKey()) {
+  const allowed = ["time", "energy", "distraction", "forgot", "environment", "other"];
+  if (obstacle && !allowed.includes(obstacle)) throw new Error("Choose a listed obstacle.");
+  const key = `${habitId}:${date}`;
+  await db.transaction("rw", db.habits, db.habitLogs, db.recoveryLogs, async () => {
+    const habit = await db.habits.get(habitId);
+    const yesterday = addDays(date, -1);
+    if (!habit || habit.archived || !isHabitDue(habit, yesterday)) throw new Error("No missed habit to recover.");
+    const previous = await db.habitLogs.get(`${habitId}:${yesterday}`);
+    if (previous?.met !== false && previous) throw new Error("Yesterday was already complete.");
+    if (await db.recoveryLogs.get(`${habitId}:${yesterday}`)) throw new Error("Yesterday was already recovered.");
+    if (await db.recoveryLogs.get(key)) return;
+    await db.recoveryLogs.add({ id: key, habitId, date, action: recoveryActionFor(habit), obstacle, at: now() });
+  });
+}
+
+export async function ensureWeeklyReports(at = new Date()) {
+  const data = await loadData();
+  const sundays = reportableSundays(data, at);
+  if (!sundays.length) return;
+  await db.transaction("rw", db.weeklyReports, async () => {
+    for (const weekEnd of sundays) {
+      const existing = await db.weeklyReports.get(weekEnd);
+      const draft = generateWeeklyReport(data, weekEnd, existing?.generatedAt ?? now());
+      const withoutTime = ({ generatedAt: _generatedAt, ...body }: WeeklyReport) => { void _generatedAt; return body; };
+      if (existing && JSON.stringify(withoutTime(existing)) === JSON.stringify(withoutTime(draft))) continue;
+      await db.weeklyReports.put({ ...draft, generatedAt: now() });
+    }
+  });
 }
 
 export async function updateHabit(habitId: string, changes: Partial<Habit>) {

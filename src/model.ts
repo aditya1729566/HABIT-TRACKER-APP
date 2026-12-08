@@ -18,8 +18,19 @@ export interface Habit {
   id: string; title: string; cue: string; identityId?: string; minimum: number; unit: string;
   frequency: "daily" | "weekdays"; createdAt: string; archived: boolean;
   kind?: "build" | "limit"; limit?: number; limitMode?: "under" | "atMost";
+  recoveryAction?: string; inactivePeriods?: { from: string; to?: string }[];
 }
 export interface HabitLog { id: string; habitId: string; date: string; value: number; at: string; met?: boolean }
+export type RecoveryObstacle = "time" | "energy" | "distraction" | "forgot" | "environment" | "other";
+export interface RecoveryLog { id: string; habitId: string; date: string; action: string; obstacle?: RecoveryObstacle; at: string }
+export interface WeeklyReport {
+  weekEnd: string; weekStart: string; generatedAt: string;
+  planned: number; completed: number; recoveries: number;
+  habits: { habitId: string; title: string; planned: number; completed: number; recoveries: number }[];
+  focusMinutes: number; focusByLabel: { label: string; minutes: number }[]; chapters: number;
+  obstacles: { label: string; count: number }[]; missedHabits: { title: string; count: number }[];
+  recommendation: string;
+}
 export interface Vote { id: string; habitId: string; identityId: string; date: string; at: string }
 export interface Book {
   id: string; title: string; author: string; totalUnits: number; currentUnit: number; unit: "chapters" | "pages";
@@ -38,7 +49,7 @@ export interface TimerState {
 }
 
 export interface AppData {
-  identities: Identity[]; habits: Habit[]; habitLogs: HabitLog[]; votes: Vote[];
+  identities: Identity[]; habits: Habit[]; habitLogs: HabitLog[]; recoveryLogs: RecoveryLog[]; weeklyReports: WeeklyReport[]; votes: Vote[];
   books: Book[]; readingLogs: ReadingLog[]; goals: Goal[]; goalEntries: GoalEntry[];
   focusSessions: FocusSession[]; journalEntries: JournalEntry[]; timer?: TimerState;
 }

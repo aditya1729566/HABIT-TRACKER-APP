@@ -54,6 +54,10 @@ test("identities, votes, chapter reading and activity calendar survive reload", 
 
 test("timer persists and all primary views fit supported viewport sizes", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByRole("region", { name: "Today’s progress and next habit" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Compact focus timer" })).toBeVisible();
+  expect(await page.evaluate(() => { const brief = document.querySelector(".today-brief"); const timer = document.querySelector(".compact-timer"); return Boolean(brief && timer && brief.compareDocumentPosition(timer) & Node.DOCUMENT_POSITION_FOLLOWING); })).toBe(true);
+  await page.getByRole("button", { name: "Focus", exact: true }).filter({ visible: true }).first().click();
   await page.getByRole("spinbutton", { name: "Custom minutes" }).fill("");
   await expect(page.getByRole("button", { name: "Begin session" })).toBeDisabled();
   await page.getByRole("spinbutton", { name: "Custom minutes" }).fill("25");
@@ -61,6 +65,7 @@ test("timer persists and all primary views fit supported viewport sizes", async 
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
   await page.reload();
+  await page.getByRole("button", { name: "Focus", exact: true }).filter({ visible: true }).first().click();
   await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
   for (const width of [320, 360, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 850 });
@@ -216,4 +221,85 @@ test("journal writing and ratings persist, edit and appear in analytics over tim
   await expect(page.getByText("Delete this day’s writing and ratings?")).toBeVisible();
   await page.getByRole("button", { name: "Delete entry" }).last().click();
   await expect(page.getByText("1 day recorded")).toBeVisible();
+});
+
+test("removing a habit preserves its history and it can be restored", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New habit" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create a habit" });
+  await dialog.getByRole("textbox", { name: "What will you do?" }).fill("Practice piano");
+  await dialog.getByRole("button", { name: "Create habit" }).click();
+  for (const selector of [".today-brief", ".compact-timer", ".compact-timer-actions .btn", ".habit-remove"]) {
+    const bounds = await page.locator(selector).first().evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, viewport: document.documentElement.clientWidth };
+    });
+    expect(bounds.left, `${selector} starts outside the phone viewport`).toBeGreaterThanOrEqual(0);
+    expect(bounds.right, `${selector} ends outside the phone viewport`).toBeLessThanOrEqual(bounds.viewport);
+  }
+  await page.getByRole("button", { name: "Complete Practice piano" }).click();
+  await page.getByRole("button", { name: "Remove Practice piano" }).click();
+  const remove = page.getByRole("dialog", { name: "Remove habit" });
+  await expect(remove).toContainText("past completions");
+  await remove.getByRole("button", { name: "Remove habit" }).click();
+  await expect(page.getByRole("button", { name: "Complete Practice piano" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Analytics", exact: true }).filter({ visible: true }).first().click();
+  const card = page.locator(".habit-analytics-card").filter({ hasText: "Practice piano" });
+  await expect(card).toContainText("Removed from schedule");
+  await expect(card).toContainText("1 full completions");
+  await card.getByRole("button", { name: "Restore" }).click();
+  await page.getByRole("button", { name: "Today", exact: true }).filter({ visible: true }).first().click();
+  await expect(page.getByRole("button", { name: "Undo Practice piano" })).toBeVisible();
+});
+
+test("a missed day offers a small restart and the last Sunday report is generated on return", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(async () => {
+    const day = (base: Date, offset: number) => new Date(base.getFullYear(), base.getMonth(), base.getDate() + offset, 12);
+    const key = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    const now = new Date();
+    const sunday = day(now, -now.getDay() - (now.getDay() === 0 && now.getHours() < 20 ? 7 : 0));
+    const monday = day(sunday, -6);
+    const createdAt = day(monday, -1).toISOString();
+    const open = indexedDB.open("personal-practice-v1");
+    const database = await new Promise<IDBDatabase>((resolve, reject) => { open.onsuccess = () => resolve(open.result); open.onerror = () => reject(open.error); });
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(["habits", "habitLogs", "recoveryLogs", "focusSessions", "readingLogs"], "readwrite");
+      transaction.objectStore("habits").put({ id: "guitar", title: "Practice guitar", cue: "After dinner", minimum: 30, unit: "minutes", frequency: "daily", recoveryAction: "Play for two minutes", createdAt, archived: false, kind: "build" });
+      transaction.objectStore("habits").put({ id: "read", title: "Read", cue: "Morning", minimum: 1, unit: "chapters", frequency: "weekdays", createdAt, archived: false, kind: "build" });
+      for (const offset of [0, 1, 2]) {
+        const date = key(day(monday, offset));
+        transaction.objectStore("habitLogs").put({ id: `read:${date}`, habitId: "read", date, value: 1, at: day(monday, offset).toISOString() });
+      }
+      const yesterday = day(now, -1);
+      if (![0, 6].includes(yesterday.getDay())) transaction.objectStore("habitLogs").put({ id: `read:${key(yesterday)}`, habitId: "read", date: key(yesterday), value: 1, at: yesterday.toISOString() });
+      const recoveryDate = key(day(monday, 3));
+      transaction.objectStore("recoveryLogs").put({ id: `guitar:${recoveryDate}`, habitId: "guitar", date: recoveryDate, action: "Play for two minutes", obstacle: "time", at: day(monday, 3).toISOString() });
+      transaction.objectStore("focusSessions").put({ id: "study", startedAt: day(monday, 2).toISOString(), endedAt: day(monday, 2).toISOString(), elapsedSeconds: 5400, label: "Study" });
+      transaction.objectStore("readingLogs").put({ id: "chapters", bookId: "example", date: key(day(monday, 2)), fromUnit: 0, toUnit: 3, delta: 3, unit: "chapters", at: day(monday, 2).toISOString() });
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+    database.close();
+  });
+  await page.reload();
+  const brief = page.getByRole("region", { name: "Today’s progress and next habit" });
+  await expect(brief).toContainText("Never miss twice");
+  await expect(brief).toContainText("Play for two minutes");
+  await brief.getByRole("button", { name: "Small restart" }).click();
+  const dialog = page.getByRole("dialog", { name: "Small restart" });
+  await dialog.getByRole("combobox", { name: /What got in the way/ }).selectOption("distraction");
+  await dialog.getByRole("button", { name: "I did the small action" }).click();
+  await expect(brief).toContainText("Recorded");
+  await page.getByRole("button", { name: "Analytics", exact: true }).filter({ visible: true }).first().click();
+  const report = page.getByRole("region", { name: "Sunday report" });
+  await expect(report).toContainText("Read · 3/5");
+  await expect(report).toContainText("Practice guitar · 0/7");
+  await expect(report).toContainText("90 min");
+  await expect(report).toContainText("3 net chapters");
+  await expect(report).toContainText("Not enough time");
+  await expect(report).toContainText("One adjustment for next week");
+  const card = page.locator(".habit-analytics-card").filter({ hasText: "Practice guitar" });
+  await expect(card).toContainText("2 small restarts");
 });

@@ -1,10 +1,12 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { AppData, Book, FocusSession, Goal, GoalEntry, Habit, HabitLog, Identity, JournalEntry, ReadingLog, TimerState, Vote } from "./model";
+import type { AppData, Book, FocusSession, Goal, GoalEntry, Habit, HabitLog, Identity, JournalEntry, ReadingLog, RecoveryLog, TimerState, Vote, WeeklyReport } from "./model";
 
 class PracticeDB extends Dexie {
   identities!: EntityTable<Identity, "id">;
   habits!: EntityTable<Habit, "id">;
   habitLogs!: EntityTable<HabitLog, "id">;
+  recoveryLogs!: EntityTable<RecoveryLog, "id">;
+  weeklyReports!: EntityTable<WeeklyReport, "weekEnd">;
   votes!: EntityTable<Vote, "id">;
   books!: EntityTable<Book, "id">;
   readingLogs!: EntityTable<ReadingLog, "id">;
@@ -54,23 +56,24 @@ class PracticeDB extends Dexie {
       }
     });
     this.version(4).stores({ journalEntries: "date, updatedAt" });
+    this.version(5).stores({ recoveryLogs: "id, habitId, date", weeklyReports: "weekEnd" });
   }
 }
 
 export const db = new PracticeDB();
 
 export async function loadData(): Promise<AppData> {
-  const [identities, habits, habitLogs, votes, books, readingLogs, goals, goalEntries, focusSessions, journalEntries, timer] = await Promise.all([
-    db.identities.toArray(), db.habits.toArray(), db.habitLogs.toArray(), db.votes.toArray(),
+  const [identities, habits, habitLogs, recoveryLogs, weeklyReports, votes, books, readingLogs, goals, goalEntries, focusSessions, journalEntries, timer] = await Promise.all([
+    db.identities.toArray(), db.habits.toArray(), db.habitLogs.toArray(), db.recoveryLogs.toArray(), db.weeklyReports.toArray(), db.votes.toArray(),
     db.books.toArray(), db.readingLogs.toArray(), db.goals.toArray(), db.goalEntries.toArray(),
     db.focusSessions.toArray(), db.journalEntries.toArray(), db.timer.get("current"),
   ]);
-  return { identities, habits, habitLogs, votes, books, readingLogs, goals, goalEntries, focusSessions, journalEntries, timer };
+  return { identities, habits, habitLogs, recoveryLogs, weeklyReports, votes, books, readingLogs, goals, goalEntries, focusSessions, journalEntries, timer };
 }
 
 export async function exportData(): Promise<string> {
   const data = await loadData();
-  return JSON.stringify({ format: "personal-practice", version: 3, exportedAt: new Date().toISOString(), data }, null, 2);
+  return JSON.stringify({ format: "personal-practice", version: 4, exportedAt: new Date().toISOString(), data }, null, 2);
 }
 
 export async function clearData(): Promise<void> { await db.transaction("rw", db.tables, async () => { for (const table of db.tables) await table.clear(); }); }

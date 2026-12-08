@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Check, ChevronRight, Plus, X } from "lucide-react";
+import { Check, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import { lastDays } from "./metrics";
 import type { AppData, Habit, HabitLog } from "./model";
 
@@ -14,7 +14,7 @@ export function limitLabel(habit: Habit): string {
   return `${habit.limitMode === "atMost" ? "At most" : "Under"} ${habit.limit} ${habit.unit}`;
 }
 
-function HabitList({ data, habits, today, onToggle, onEffort }: { data: AppData; habits: Habit[]; today: string; onToggle: (habit: Habit, completed: boolean) => void; onEffort: (habit: Habit) => void }) {
+function HabitList({ data, habits, today, onToggle, onEffort, onRemove }: { data: AppData; habits: Habit[]; today: string; onToggle: (habit: Habit, completed: boolean) => void; onEffort: (habit: Habit) => void; onRemove: (habit: Habit) => void }) {
   return <div className="habit-list">{habits.map((habit, index) => {
     const log = data.habitLogs.find((item) => item.id === `${habit.id}:${today}`);
     const identity = data.identities.find((item) => item.id === habit.identityId);
@@ -24,16 +24,18 @@ function HabitList({ data, habits, today, onToggle, onEffort }: { data: AppData;
       <div className="habit-copy"><h3>{habit.title}</h3><p>{habit.cue || "Whenever it fits your day"} <span>·</span> minimum {habit.minimum} {habit.unit}</p></div>
       {identity && <span className="habit-identity">{identity.name}</span>}
       <button className="row-arrow" onClick={() => onEffort(habit)} aria-label={`Log effort for ${habit.title}`}><ChevronRight size={19}/></button>
+      <button className="habit-remove" onClick={() => onRemove(habit)} aria-label={`Remove ${habit.title}`} title={`Remove ${habit.title}`}><Trash2 size={15}/></button>
     </article>;
   })}</div>;
 }
 
-export function HabitPanels({ data, today, activeHabits, onToggle, onEffort, onLimit, onNewLimit }: {
+export function HabitPanels({ data, today, activeHabits, onToggle, onEffort, onLimit, onNewLimit, onRemove }: {
   data: AppData; today: string; activeHabits: Habit[];
   onToggle: (habit: Habit, completed: boolean) => void;
   onEffort: (habit: Habit) => void;
   onLimit: (habit: Habit) => void;
   onNewLimit: () => void;
+  onRemove: (habit: Habit) => void;
 }) {
   const build = activeHabits.filter((habit) => habit.kind !== "limit");
   const limits = activeHabits.filter((habit) => habit.kind === "limit");
@@ -41,7 +43,7 @@ export function HabitPanels({ data, today, activeHabits, onToggle, onEffort, onL
   const limitsMet = limits.filter((habit) => data.habitLogs.some((log) => log.id === `${habit.id}:${today}` && log.met === true)).length;
   return <>
     <section className="panel habits-panel"><div className="section-heading"><div><h2>Today’s habits</h2><p>{buildDone} of {build.length} complete</p></div></div>
-      {build.length ? <HabitList data={data} habits={build} today={today} onToggle={onToggle} onEffort={onEffort}/> : <div className="empty"><h3>No habits yet</h3><p>Add one action you want to repeat.</p></div>}
+      {build.length ? <HabitList data={data} habits={build} today={today} onToggle={onToggle} onEffort={onEffort} onRemove={onRemove}/> : <div className="empty"><h3>No habits yet</h3><p>Add one action you want to repeat.</p></div>}
     </section>
     <section className="panel habits-panel limit-panel"><div className="section-heading"><div><h2>Keep in check</h2><p>{limitsMet} of {limits.length} within limit today</p></div><button className="text-action" onClick={onNewLimit}><Plus size={15}/> Add limit</button></div>
       {limits.length ? <div className="habit-list">{limits.map((habit, index) => {
@@ -55,6 +57,7 @@ export function HabitPanels({ data, today, activeHabits, onToggle, onEffort, onL
           {log && <span className={`limit-status ${met ? "met" : "over"}`}>{met ? "Within limit" : "Over limit"}</span>}
           {!log && identity && <span className="habit-identity">{identity.name}</span>}
           <button className="row-arrow" onClick={() => onLimit(habit)} aria-label={`Check ${habit.title}`}><ChevronRight size={19}/></button>
+          <button className="habit-remove" onClick={() => onRemove(habit)} aria-label={`Remove ${habit.title}`} title={`Remove ${habit.title}`}><Trash2 size={15}/></button>
         </article>;
       })}</div> : <div className="empty"><h3>Give yourself a limit</h3><p>Track something you want less of, like screen time under 2 hours.</p><button className="text-action" onClick={onNewLimit}>Create a limit <ChevronRight size={15}/></button></div>}
     </section>

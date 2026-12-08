@@ -9,7 +9,7 @@ export function HabitForm({ identities, selectedIdentityId, initialKind = "build
   identities: Identity[];
   selectedIdentityId?: string;
   initialKind?: "build" | "limit";
-  onSave: (input: Pick<Habit, "title" | "cue" | "identityId" | "minimum" | "unit" | "frequency" | "kind" | "limit" | "limitMode">) => void;
+  onSave: (input: Pick<Habit, "title" | "cue" | "identityId" | "minimum" | "unit" | "frequency" | "kind" | "limit" | "limitMode" | "recoveryAction">) => void;
 }) {
   const [kind, setKind] = useState<"build" | "limit">(initialKind);
   const [title, setTitle] = useState("");
@@ -18,12 +18,13 @@ export function HabitForm({ identities, selectedIdentityId, initialKind = "build
   const [minimum, setMinimum] = useState(1);
   const [limit, setLimit] = useState(2);
   const [limitMode, setLimitMode] = useState<"under" | "atMost">("under");
+  const [recoveryAction, setRecoveryAction] = useState("");
   const [unit, setUnit] = useState(initialKind === "limit" ? "hours" : "times");
   const [frequency, setFrequency] = useState<Habit["frequency"]>("daily");
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    onSave({ title, cue, identityId: identityId || undefined, minimum, unit, frequency, kind, limit: kind === "limit" ? limit : undefined, limitMode: kind === "limit" ? limitMode : undefined });
+    onSave({ title, cue, identityId: identityId || undefined, minimum, unit, frequency, kind, limit: kind === "limit" ? limit : undefined, limitMode: kind === "limit" ? limitMode : undefined, recoveryAction });
   }
 
   return <form onSubmit={submit} className="form-stack">
@@ -40,6 +41,7 @@ export function HabitForm({ identities, selectedIdentityId, initialKind = "build
       <label className="field"><span>Repeat</span><select value={frequency} onChange={(event) => setFrequency(event.target.value as Habit["frequency"])}><option value="daily">Every day</option><option value="weekdays">Weekdays</option></select></label>
       <label className="field"><span>Identity vote</span><select value={identityId} onChange={(event) => setIdentityId(event.target.value)}><option value="">No identity yet</option>{identities.filter((item) => !item.archived).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
     </div>
+    <label className="field"><span>Small restart after a missed day <em>optional</em></span><input maxLength={180} value={recoveryAction} onChange={(event) => setRecoveryAction(event.target.value)} placeholder={kind === "limit" ? "Check usage before lunch" : "Read one page, even on a busy day"}/><small>We’ll suggest this the next day. Leave blank for a two-minute version.</small></label>
     <div className="form-footer"><button className="btn btn-light">Create habit <ArrowRight size={17}/></button></div>
   </form>;
 }

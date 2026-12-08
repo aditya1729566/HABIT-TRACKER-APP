@@ -54,13 +54,14 @@ export function activityForDate(data: AppData, date: string) {
   const limitsMissed = data.habitLogs.filter((log) => log.date === date && log.met === false).length;
   const votes = data.votes.filter((vote) => vote.date === date).length;
   const reading = data.readingLogs.filter((log) => log.date === date && log.delta > 0).length;
+  const recoveries = data.recoveryLogs.filter((log) => log.date === date).length;
   const chapters = Math.max(0, data.readingLogs.filter((log) => log.date === date && log.unit === "chapters").reduce((sum, log) => sum + log.delta, 0));
   const legacyPages = Math.max(0, data.readingLogs.filter((log) => log.date === date && log.unit === "pages").reduce((sum, log) => sum + log.delta, 0));
   const sessions = data.focusSessions.filter((session) => dateKey(new Date(session.endedAt)) === date);
   const journals = data.journalEntries.some((entry) => entry.date === date) ? 1 : 0;
   const focusMinutes = Math.round(sessions.reduce((sum, session) => sum + session.elapsedSeconds, 0) / 60);
-  const score = habits + votes + reading + sessions.length + journals;
-  return { date, habits, limitsMissed, votes, reading, chapters, legacyPages, focusMinutes, journals, score, level: Math.min(4, score) };
+  const score = habits + recoveries + votes + reading + sessions.length + journals;
+  return { date, habits, recoveries, limitsMissed, votes, reading, chapters, legacyPages, focusMinutes, journals, score, level: Math.min(4, score) };
 }
 
 export function activityStreak(data: AppData, now = new Date()): number {
