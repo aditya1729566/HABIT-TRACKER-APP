@@ -1,0 +1,140 @@
+import { db } from "./db";
+import { dateKey, remainingSeconds } from "./metrics";
+import type { Book, Goal, Habit, TimerState } from "./model";
+
+const id = () => crypto.randomUUID();
+const now = () => new Date().toISOString();
+
+export async function addIdentity(name: string) {
+  if (!name.trim()) throw new Error("Give this identity a name.");
+  await db.identities.add({ id: id(), name: name.trim(), createdAt: now() });
+}
+
+export async function addHabit(input: Pick<Habit, "title" | "cue" | "identityId" | "minimum" | "unit" | "frequency">) {
+  if (!input.title.trim()) throw new Error("Name the action.");
+  if (!Number.isFinite(input.minimum) || input.minimum <= 0) throw new Error("Set a minimum greater than zero.");
+  await db.habits.add({ ...input, id: id(), title: input.title.trim(), cue: input.cue.trim(), unit: input.unit.trim() || "times", createdAt: now(), archived: false });
+}
+
+export async function updateHabit(habitId: string, changes: Partial<Habit>) {
+  await db.transaction("rw", db.habits, async () => {
+    const habit = await db.habits.get(habitId);
+    if (!habit) throw new Error("Habit not found.");
+    await db.habits.put({ ...habit, ...changes, id: habit.id });
+  });
+}
+
+export async function toggleHabit(habitId: string, value: number, date = dateKey()) {
+  if (!Number.isFinite(value) || value < 0) throw new Error("Enter a valid effort.");
+  const key = `${habitId}:${date}`;
+  await db.transaction("rw", db.habits, db.habitLogs, db.votes, async () => {
+    const habit = await db.habits.get(habitId);
+    if (!habit) throw new Error("Habit not found.");
+    const existing = await db.habitLogs.get(key);
+    if (existing) {
+      await db.habitLogs.delete(key);
+      await db.votes.delete(key);
+    } else {
+      if (value < habit.minimum) throw new Error(`Record at least ${habit.minimum} ${habit.unit} to complete this action.`);
+      await db.habitLogs.add({ id: key, habitId, date, value, at: now() });
+    }
+  });
+}
+
+export async function toggleVote(habitId: string, date = dateKey()) {
+  const key = `${habitId}:${date}`;
+  await db.transaction("rw", db.habits, db.habitLogs, db.votes, async () => {
+    const habit = await db.habits.get(habitId);
+    if (!habit?.identityId) throw new Error("Link an identity to cast a vote.");
+    if (!(await db.habitLogs.get(key))) throw new Error("Complete the action first.");
+    if (await db.votes.get(key)) await db.votes.delete(key);
+    else await db.votes.add({ id: key, habitId, identityId: habit.identityId, date, at: now() });
+  });
+}
+
+export async function addBook(input: Pick<Book, "title" | "author" | "totalPages">) {
+  if (!input.title.trim()) throw new Error("Give the book a title.");
+  if (!Number.isInteger(input.totalPages) || input.totalPages <= 0) throw new Error("Enter the total number of pages.");
+  await db.books.add({ ...input, title: input.title.trim(), author: input.author.trim(), id: id(), currentPage: 0, status: "reading", startedAt: now() });
+}
+
+export async function logReading(bookId: string, toPage: number) {
+  if (!Number.isInteger(toPage) || toPage < 0) throw new Error("Enter a whole page number.");
+  await db.transaction("rw", db.books, db.readingLogs, async () => {
+    const book = await db.books.get(bookId);
+    if (!book) throw new Error("Book not found.");
+    if (toPage > book.totalPages) throw new Error(`This book has ${book.totalPages} pages.`);
+    if (toPage === book.currentPage) throw new Error("Enter a different page to record progress.");
+    const at = now();
+    await db.readingLogs.add({ id: id(), bookId, date: dateKey(), fromPage: book.currentPage, toPage, delta: toPage - book.currentPage, at });
+    await db.books.put({ ...book, currentPage: toPage, status: toPage === book.totalPages ? "finished" : "reading", finishedAt: toPage === book.totalPages ? at : undefined });
+  });
+}
+
+export async function setBookStatus(bookId: string, status: Book["status"]) {
+  await db.transaction("rw", db.books, async () => {
+    const book = await db.books.get(bookId);
+    if (!book) throw new Error("Book not found.");
+    await db.books.put({ ...book, status });
+  });
+}
+
+export async function addGoal(input: Pick<Goal, "title" | "source" | "sourceId" | "target" | "unit" | "startValue" | "dueDate">) {
+  if (!input.title.trim()) throw new Error("Give the goal a name.");
+  if (!Number.isFinite(input.target) || input.target <= 0) throw new Error("Set a target greater than zero.");
+  if (!Number.isFinite(input.startValue) || input.startValue < 0) throw new Error("Enter a valid starting value.");
+  if ((input.source === "book" || input.source === "habit") && !input.sourceId) throw new Error("Choose what this goal tracks.");
+  await db.goals.add({ ...input, id: id(), title: input.title.trim(), unit: input.unit.trim() || "units", createdAt: now(), archived: false });
+}
+
+export async function addGoalProgress(goalId: string, delta: number, note = "") {
+  if (!Number.isFinite(delta) || delta <= 0) throw new Error("Add an amount greater than zero.");
+  const goal = await db.goals.get(goalId);
+  if (!goal || goal.source !== "manual") throw new Error("This goal updates from its linked activity.");
+  await db.goalEntries.add({ id: id(), goalId, delta, date: dateKey(), note: note.trim(), at: now() });
+}
+
+export async function updateGoal(goalId: string, changes: Partial<Goal>) {
+  await db.transaction("rw", db.goals, async () => {
+    const goal = await db.goals.get(goalId);
+    if (!goal) throw new Error("Goal not found.");
+    await db.goals.put({ ...goal, ...changes, id: goal.id });
+  });
+}
+
+export async function startTimer(durationSeconds: number, mode: TimerState["mode"], label: string) {
+  if (!Number.isInteger(durationSeconds) || durationSeconds < 60 || durationSeconds > 4 * 3600) throw new Error("Choose 1 minute to 4 hours.");
+  await db.transaction("rw", db.timer, async () => {
+    if (await db.timer.get("current")) throw new Error("Finish or reset the current timer first.");
+    await db.timer.put({ id: "current", mode, status: "running", durationSeconds, remainingSeconds: durationSeconds, startedAt: now(), label: label.trim() || (mode === "focus" ? "Deep work" : "Break") });
+  });
+}
+
+export async function pauseTimer() {
+  await db.transaction("rw", db.timer, async () => {
+    const timer = await db.timer.get("current");
+    if (!timer || timer.status !== "running") return;
+    await db.timer.put({ ...timer, status: "paused", remainingSeconds: remainingSeconds(timer) });
+  });
+}
+
+export async function resumeTimer() {
+  await db.transaction("rw", db.timer, async () => {
+    const timer = await db.timer.get("current");
+    if (!timer || timer.status !== "paused") return;
+    await db.timer.put({ ...timer, status: "running", startedAt: now() });
+  });
+}
+
+export async function finishTimer() {
+  await db.transaction("rw", db.timer, db.focusSessions, async () => {
+    const timer = await db.timer.get("current");
+    if (!timer) return;
+    const elapsedSeconds = timer.durationSeconds - remainingSeconds(timer);
+    if (timer.mode === "focus" && elapsedSeconds > 0) await db.focusSessions.add({ id: id(), startedAt: new Date(Date.now() - elapsedSeconds * 1000).toISOString(), endedAt: now(), elapsedSeconds, label: timer.label });
+    await db.timer.delete("current");
+  });
+}
+
+export async function resetTimer() { await db.timer.delete("current"); }
+export async function reconcileTimer() { const timer = await db.timer.get("current"); if (timer?.status === "running" && remainingSeconds(timer) <= 0) await finishTimer(); }
