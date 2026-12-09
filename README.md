@@ -14,6 +14,7 @@ Open `http://localhost:3000`.
 ## What it tracks
 
 - Daily or weekday habits and the effort you actually recorded.
+- A daily completion moment when the last scheduled habit is finished, with a lasting completed state on Today. A limit counts when it is met; removing a habit does not trigger the celebration.
 - A compact Today timer under the next scheduled habit and today’s progress.
 - A small recovery action after a missed scheduled day. Recovery days are recorded separately from full habit completions. Habits can be removed from the schedule and restored in Analytics without erasing their history.
 - Keep-in-check habits with a daily limit, such as screen time under 2 hours or zero cigarettes. Record the actual amount each day; the app marks whether you stayed within the limit and keeps over-limit days visible in Analytics.
@@ -38,4 +39,4 @@ npm test
 npm run test:e2e
 ```
 
-The browser suite runs Chromium, Firefox and WebKit at desktop and phone widths. It tests identity selection, voting, limit check-ins, small restarts, habit removal and restoration, Sunday reports, journal editing and trends, chapter logging, book editing and removal, the 56-book milestone, the calendar, timer persistence, and responsive overflow.
+The browser suite runs Chromium, Firefox and WebKit at desktop and phone widths. It tests identity selection, voting, limit check-ins, daily completion, small restarts, habit removal and restoration, Sunday reports, journal editing and trends, chapter logging, book editing and removal, the 56-book milestone, the calendar, timer persistence, and responsive overflow.

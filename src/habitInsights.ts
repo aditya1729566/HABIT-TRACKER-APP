@@ -22,6 +22,12 @@ export function isHabitComplete(data: AppData, habitId: string, date: string): b
   return data.habitLogs.some((log) => log.id === `${habitId}:${date}` && log.met !== false);
 }
 
+export function dailyCompletion(data: AppData, date: string) {
+  const due = data.habits.filter((habit) => !habit.archived && isHabitDue(habit, date));
+  const completed = due.filter((habit) => isHabitComplete(data, habit.id, date)).length;
+  return { due: due.length, completed, allDone: due.length > 0 && completed === due.length };
+}
+
 export function hasRecovery(data: AppData, habitId: string, date: string): boolean {
   return data.recoveryLogs.some((log) => log.id === `${habitId}:${date}`);
 }

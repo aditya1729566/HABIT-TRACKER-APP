@@ -26,6 +26,7 @@ test("identities, votes, chapter reading and activity calendar survive reload", 
   await dialog.getByRole("combobox", { name: "Identity vote" }).selectOption({ label: "A reader" });
   await dialog.getByRole("button", { name: "Create habit" }).click();
   await page.getByRole("button", { name: "Complete Read a chapter" }).click();
+  await page.getByRole("dialog", { name: "All done." }).getByRole("button", { name: "Back to today" }).click();
   await page.getByRole("button", { name: "Cast vote for A reader from Read a chapter" }).click();
   await expect(page.getByText("1 / 1 cast today")).toBeVisible();
 
@@ -170,6 +171,7 @@ test("a keep-in-check habit records the actual amount and only credits days with
   await dialog.getByRole("spinbutton", { name: "Actual hours today" }).fill("1.5");
   await expect(dialog.getByText("Within your limit")).toBeVisible();
   await dialog.getByRole("button", { name: "Save today" }).click();
+  await page.getByRole("dialog", { name: "All done." }).getByRole("button", { name: "Back to today" }).click();
   await expect(page.getByText("1 of 1 within limit today")).toBeVisible();
   await page.reload();
   await expect(page.getByText("1 of 1 within limit today")).toBeVisible();
@@ -239,6 +241,7 @@ test("removing a habit preserves its history and it can be restored", async ({ p
     expect(bounds.right, `${selector} ends outside the phone viewport`).toBeLessThanOrEqual(bounds.viewport);
   }
   await page.getByRole("button", { name: "Complete Practice piano" }).click();
+  await page.getByRole("dialog", { name: "All done." }).getByRole("button", { name: "Back to today" }).click();
   await page.getByRole("button", { name: "Remove Practice piano" }).click();
   const remove = page.getByRole("dialog", { name: "Remove habit" });
   await expect(remove).toContainText("past completions");
@@ -251,6 +254,70 @@ test("removing a habit preserves its history and it can be restored", async ({ p
   await card.getByRole("button", { name: "Restore" }).click();
   await page.getByRole("button", { name: "Today", exact: true }).filter({ visible: true }).first().click();
   await expect(page.getByRole("button", { name: "Undo Practice piano" })).toBeVisible();
+});
+
+test("finishing the last scheduled habit celebrates the day once and keeps the completed state", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  for (const title of ["Read", "Stretch"]) {
+    await page.getByRole("button", { name: "New habit" }).click();
+    const dialog = page.getByRole("dialog", { name: "Create a habit" });
+    await dialog.getByRole("textbox", { name: "What will you do?" }).fill(title);
+    await dialog.getByRole("button", { name: "Create habit" }).click();
+  }
+  await page.getByRole("button", { name: "Complete Read" }).click();
+  await expect(page.getByRole("dialog", { name: "All done." })).toHaveCount(0);
+  await page.getByRole("button", { name: "Complete Stretch" }).click();
+  const celebration = page.getByRole("dialog", { name: "All done." });
+  await expect(celebration).toBeVisible();
+  await expect(celebration).toContainText(/2\s*\/\s*2 complete/);
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    const bounds = await celebration.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right, height: window.innerHeight, width: window.innerWidth };
+    });
+    expect(bounds.top).toBeGreaterThanOrEqual(0);
+    expect(bounds.bottom).toBeLessThanOrEqual(bounds.height);
+    expect(bounds.left).toBeGreaterThanOrEqual(0);
+    expect(bounds.right).toBeLessThanOrEqual(bounds.width);
+  }
+  await celebration.getByRole("button", { name: "Back to today" }).click();
+  await expect(page.getByText("All done for today")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("All done for today")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "All done." })).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo Stretch" }).click();
+  await expect(page.getByText("1 still open today")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "All done." })).toHaveCount(0);
+});
+
+test("meeting the final limit completes the day, while removing a habit does not", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "New habit" }).click();
+  let dialog = page.getByRole("dialog", { name: "Create a habit" });
+  await dialog.getByRole("textbox", { name: "What will you do?" }).fill("Walk");
+  await dialog.getByRole("button", { name: "Create habit" }).click();
+  await page.getByRole("button", { name: "Add limit" }).click();
+  dialog = page.getByRole("dialog", { name: "Create a limit" });
+  await dialog.getByRole("textbox", { name: "What do you want to reduce?" }).fill("Screen time");
+  await dialog.getByRole("button", { name: "Create habit" }).click();
+  await page.getByRole("button", { name: "Complete Walk" }).click();
+  await page.getByRole("button", { name: "Record check-in for Screen time" }).click();
+  dialog = page.getByRole("dialog", { name: "Check your limit" });
+  await dialog.getByRole("spinbutton", { name: "Actual hours today" }).fill("1");
+  await dialog.getByRole("button", { name: "Save today" }).click();
+  await expect(page.getByRole("dialog", { name: "All done." })).toBeVisible();
+  await page.getByRole("button", { name: "Close daily celebration" }).click();
+  await page.getByRole("button", { name: "Update check-in for Screen time" }).click();
+  dialog = page.getByRole("dialog", { name: "Check your limit" });
+  await dialog.getByRole("spinbutton", { name: "Actual hours today" }).fill("3");
+  await dialog.getByRole("button", { name: "Save today" }).click();
+  await expect(page.getByText("1 still open today")).toBeVisible();
+  await page.getByRole("button", { name: "Remove Screen time" }).click();
+  dialog = page.getByRole("dialog", { name: "Remove habit" });
+  await dialog.getByRole("button", { name: "Remove habit" }).click();
+  await expect(page.getByRole("dialog", { name: "All done." })).toHaveCount(0);
 });
 
 test("a missed day offers a small restart and the last Sunday report is generated on return", async ({ page }) => {

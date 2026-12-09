@@ -2,19 +2,18 @@
 
 import { useState, type FormEvent } from "react";
 import { ArrowRight, Check, Clock3, Pause, Play, RotateCcw } from "lucide-react";
-import { isHabitComplete, isHabitDue, nextScheduledHabit, recoveryCandidates } from "./habitInsights";
+import { dailyCompletion, nextScheduledHabit, recoveryCandidates } from "./habitInsights";
 import { remainingSeconds } from "./metrics";
 import type { AppData, Habit, RecoveryObstacle, TimerState } from "./model";
 
 const shortDate = (date: string) => new Intl.DateTimeFormat("en", { weekday: "long", month: "short", day: "numeric" }).format(new Date(`${date}T12:00:00`));
 
 export function TodayBrief({ data, today, onHabit, onRecovery }: { data: AppData; today: string; onHabit: (habit: Habit) => void; onRecovery: (habit: Habit) => void }) {
-  const due = data.habits.filter((habit) => !habit.archived && isHabitDue(habit, today));
-  const complete = due.filter((habit) => isHabitComplete(data, habit.id, today)).length;
+  const progress = dailyCompletion(data, today);
   const next = nextScheduledHabit(data, today);
   const recovery = recoveryCandidates(data, today);
-  return <section className="panel today-brief" aria-label="Today’s progress and next habit">
-    <div className="today-brief-grid"><div className="today-progress"><span>Today’s progress</span><div className="today-progress-number"><strong>{complete}</strong><span>/ {due.length} habits</span></div><div className="today-progress-track" role="progressbar" aria-label="Habits completed today" aria-valuenow={complete} aria-valuemin={0} aria-valuemax={due.length || 1}><i style={{ width: `${due.length ? complete / due.length * 100 : 0}%` }}/></div><p>{due.length ? `${due.length - complete} still open today` : "No habits scheduled today"}</p></div>
+  return <section className={`panel today-brief ${progress.allDone ? "day-complete" : ""}`} aria-label="Today’s progress and next habit">
+    <div className="today-brief-grid"><div className="today-progress"><span>Today’s progress</span><div className="today-progress-number"><strong>{progress.completed}</strong><span>/ {progress.due} habits</span></div><div className="today-progress-track" role="progressbar" aria-label="Habits completed today" aria-valuenow={progress.completed} aria-valuemin={0} aria-valuemax={progress.due || 1}><i style={{ width: `${progress.due ? progress.completed / progress.due * 100 : 0}%` }}/></div><p>{progress.allDone ? <><Check size={14}/> All done for today</> : progress.due ? `${progress.due - progress.completed} still open today` : "No habits scheduled today"}</p></div>
       <div className="next-habit"><span>Up next</span>{next ? <><h2>{next.habit.title}</h2><p>{next.date === today ? next.habit.cue || (next.habit.kind === "limit" ? "Record today’s amount" : "Ready when you are") : shortDate(next.date)}</p>{next.date === today && <button className="text-action" onClick={() => onHabit(next.habit)}>Open habit <ArrowRight size={15}/></button>}</> : <><h2>All caught up</h2><p>Your next habit will appear here.</p></>}</div></div>
     {recovery.length > 0 && <div className="recovery-strip"><div><RotateCcw size={17}/><strong>Never miss twice</strong><span>Yesterday was missed. A small action today can restart the rhythm.</span></div><div className="recovery-list">{recovery.map(({ habit, action, overLimit, done }) => <div key={habit.id}><div><strong>{habit.title}</strong><span>{overLimit ? "Over your limit yesterday" : "No completion recorded yesterday"} · {action}</span></div>{done ? <span className="recovery-done"><Check size={14}/> Recorded</span> : <button className="btn btn-outline" onClick={() => onRecovery(habit)}>Small restart <ArrowRight size={14}/></button>}</div>)}</div></div>}
   </section>;
