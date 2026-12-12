@@ -7,6 +7,7 @@ import "@fontsource/space-grotesk/500.css";
 import "@fontsource/space-grotesk/600.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "./globals.css";
+import "./bookshelf.css";
 
 export const metadata: Metadata = { title: "Practice — personal tracker", description: "A quiet place to track habits, reading, focus and goals." };
 

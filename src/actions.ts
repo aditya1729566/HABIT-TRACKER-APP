@@ -148,13 +148,13 @@ export async function toggleVote(habitId: string, date = dateKey()) {
   });
 }
 
-export async function addBook(input: Pick<Book, "title" | "author" | "totalUnits">) {
+export async function addBook(input: Pick<Book, "title" | "author" | "totalUnits" | "coverId">) {
   if (!input.title.trim()) throw new Error("Give the book a title.");
   if (!Number.isInteger(input.totalUnits) || input.totalUnits <= 0) throw new Error("Enter the total number of chapters.");
   await db.books.add({ ...input, title: input.title.trim(), author: input.author.trim(), id: id(), currentUnit: 0, unit: "chapters", status: "reading", startedAt: now() });
 }
 
-export async function updateBook(bookId: string, input: Pick<Book, "title" | "author" | "totalUnits">): Promise<{ book: Book; completedNow: boolean }> {
+export async function updateBook(bookId: string, input: Pick<Book, "title" | "author" | "totalUnits" | "coverId">): Promise<{ book: Book; completedNow: boolean }> {
   if (!input.title.trim()) throw new Error("Give the book a title.");
   if (!Number.isInteger(input.totalUnits) || input.totalUnits <= 0) throw new Error("Enter a valid chapter count.");
   return db.transaction("rw", db.books, async () => {
@@ -163,7 +163,7 @@ export async function updateBook(bookId: string, input: Pick<Book, "title" | "au
     if (input.totalUnits < book.currentUnit) throw new Error(`Total ${book.unit} cannot be less than the ${book.currentUnit} already recorded.`);
     const finished = book.currentUnit === input.totalUnits;
     const updated: Book = {
-      ...book, title: input.title.trim(), author: input.author.trim(), totalUnits: input.totalUnits,
+      ...book, title: input.title.trim(), author: input.author.trim(), totalUnits: input.totalUnits, coverId: input.coverId,
       status: finished ? "finished" : book.status === "finished" ? "reading" : book.status,
       finishedAt: finished ? book.finishedAt ?? now() : undefined,
     };

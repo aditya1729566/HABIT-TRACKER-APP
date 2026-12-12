@@ -18,6 +18,7 @@ import { JournalAnalytics, JournalView } from "@/Journal";
 import { CompactTimer, RecoveryForm, TodayBrief } from "@/DashboardBrief";
 import { HabitAnalytics, Relationships } from "@/HabitAnalytics";
 import { WeeklyReports } from "@/WeeklyReports";
+import { BookCard } from "@/BookCard";
 import { dailyCompletion, isHabitDue, recoveryActionFor } from "@/habitInsights";
 
 type ModalState = { type: "habit" | "limitHabit" | "identity" | "book" | "editBook" | "removeBook" | "reading" | "habitEffort" | "limitCheck" | "recovery" | "removeHabit" | "delete"; id?: string } | null;
@@ -35,17 +36,6 @@ function SectionHeading({ title, caption, action }: { title: string; caption?: s
 
 function Empty({ title, detail, action }: { title: string; detail: string; action?: ReactNode }) {
   return <div className="empty"><h3>{title}</h3><p>{detail}</p>{action}</div>;
-}
-
-function BookCard({ book, onLog, onEdit, onRemove }: { book: Book; onLog: () => void; onEdit: () => void; onRemove: () => void }) {
-  const percent = bookProgress(book.currentUnit, book.totalUnits);
-  const cover = [...book.title].reduce((value, letter) => value + letter.charCodeAt(0), 0) % 4;
-  return <article className="book-card">
-    <div className="book-stand"><div className={`book-object cover-variant-${cover}`}>
-      <div className="book-cover"><span>{book.status === "finished" ? "Finished" : book.status === "paused" ? "Paused" : "Reading"}</span><span className="book-cover-mark" aria-hidden="true">{book.title.trim().slice(0, 1).toUpperCase()}</span><div><h3>{book.title}</h3><p>{book.author || "Unknown author"}</p></div><i>{String(Math.round(percent)).padStart(2, "0")}%</i></div>
-    </div></div>
-    <div className="book-info"><div><strong>{book.currentUnit} <span>/ {book.totalUnits} {book.unit}</span></strong><small>{book.status === "finished" ? "Finished" : `${book.totalUnits - book.currentUnit} ${book.unit} to go`}</small></div><button className="icon-control" onClick={onLog} aria-label={`Update reading progress for ${book.title}`}><ArrowRight size={19}/></button></div><div className="progress-track"><span style={{ width: `${percent}%` }}/></div><div className="book-actions"><button onClick={onEdit} aria-label={`Edit ${book.title}`}>Edit</button><button onClick={onRemove} aria-label={`Remove ${book.title}`}>Remove</button></div>
-  </article>;
 }
 
 function VoteTray({ data, today, onVote, onIdentity }: { data: AppData; today: string; onVote: (habitId: string) => void; onIdentity: () => void }) {

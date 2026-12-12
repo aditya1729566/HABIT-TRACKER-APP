@@ -34,7 +34,7 @@ export interface WeeklyReport {
 export interface Vote { id: string; habitId: string; identityId: string; date: string; at: string }
 export interface Book {
   id: string; title: string; author: string; totalUnits: number; currentUnit: number; unit: "chapters" | "pages";
-  startedAt: string; finishedAt?: string; status: "reading" | "finished" | "paused";
+  startedAt: string; finishedAt?: string; status: "reading" | "finished" | "paused"; coverId?: number | null;
 }
 export interface ReadingLog { id: string; bookId: string; date: string; fromUnit: number; toUnit: number; delta: number; unit: "chapters" | "pages"; at: string }
 export interface Goal {

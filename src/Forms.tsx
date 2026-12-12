@@ -1,9 +1,11 @@
 "use client";
+/* eslint-disable @next/next/no-img-element -- Edition thumbnails use Open Library's public cover URLs. */
 
 import { useState, type FormEvent } from "react";
 import { ArrowRight, BookOpen } from "lucide-react";
 import type { Book, Habit, Identity } from "./model";
 import { bookProgress } from "./metrics";
+import { coverIdFor, coverUrl } from "./bookCovers";
 
 export function HabitForm({ identities, selectedIdentityId, initialKind = "build", onSave }: {
   identities: Identity[];
@@ -59,16 +61,36 @@ export function IdentityForm({ onSave }: { onSave: (name: string, description: s
   </form>;
 }
 
-export function BookForm({ book, onSave }: { book?: Book; onSave: (input: Pick<Book, "title" | "author" | "totalUnits">) => void }) {
+type CoverChoice = { id: number; title: string; author: string };
+
+export function BookForm({ book, onSave }: { book?: Book; onSave: (input: Pick<Book, "title" | "author" | "totalUnits" | "coverId">) => void }) {
   const [title, setTitle] = useState(book?.title ?? "");
   const [author, setAuthor] = useState(book?.author ?? "");
   const [totalUnits, setTotalUnits] = useState(book?.totalUnits ?? 12);
-  function submit(event: FormEvent) { event.preventDefault(); onSave({ title, author, totalUnits }); }
+  const [coverId, setCoverId] = useState<number | null | undefined>(book?.coverId);
+  const [choices, setChoices] = useState<CoverChoice[]>([]);
+  const [coverStatus, setCoverStatus] = useState("");
+  const [finding, setFinding] = useState(false);
+  const preview = coverIdFor({ title, coverId });
+  async function findCovers() {
+    if (title.trim().length < 2) { setCoverStatus("Enter a title first."); return; }
+    setFinding(true); setCoverStatus(""); setChoices([]);
+    try {
+      const query = new URLSearchParams({ title: title.trim(), author: author.trim() });
+      const response = await fetch(`/api/book-covers?${query}`);
+      const result = await response.json() as { covers: CoverChoice[]; error?: string };
+      setChoices(result.covers);
+      setCoverStatus(result.error ?? (result.covers.length ? "Choose the edition that matches your book." : "No matching edition found. You can still save this book."));
+    } catch { setCoverStatus("Cover search is unavailable right now. You can still save the book."); }
+    finally { setFinding(false); }
+  }
+  function submit(event: FormEvent) { event.preventDefault(); onSave({ title, author, totalUnits, coverId }); }
   return <form onSubmit={submit} className="form-stack">
     {book && <p className="form-intro">{book.currentUnit} {book.unit} recorded. The total cannot be less than this.</p>}
-    <label className="field"><span>Book title</span><input autoFocus required value={title} onChange={(event) => setTitle(event.target.value)} placeholder="The book you are reading"/></label>
+    <label className="field"><span>Book title</span><input autoFocus required value={title} onChange={(event) => { setTitle(event.target.value); setCoverId(undefined); setChoices([]); setCoverStatus(""); }} placeholder="The book you are reading"/></label>
     <label className="field"><span>Author</span><input value={author} onChange={(event) => setAuthor(event.target.value)} placeholder="Author name"/></label>
     <label className="field"><span>{book?.unit === "pages" ? "Total pages" : "Number of chapters"}</span><input type="number" min={Math.max(1, book?.currentUnit ?? 1)} step="1" required value={totalUnits} onChange={(event) => setTotalUnits(Number(event.target.value))}/></label>
+    <div className="cover-picker"><div className="cover-picker-head"><div className="cover-picker-preview">{preview ? <img src={coverUrl(preview)} alt="Selected book cover" onError={(event) => { event.currentTarget.style.display = "none"; }}/> : <span>No cover</span>}</div><div><strong>Book cover</strong><p>{preview ? "A cover is ready for your shelf." : "Find an edition for your shelf."}</p><button type="button" className="btn btn-outline" onClick={() => void findCovers()} disabled={finding}>{finding ? "Searching…" : "Find a cover"}</button>{preview && <button type="button" className="cover-remove" onClick={() => setCoverId(null)}>Remove cover</button>}</div></div>{coverStatus && <p className="cover-picker-status" role="status">{coverStatus}</p>}{choices.length > 0 && <div className="cover-options" aria-label="Matching book covers">{choices.map((choice) => <button type="button" key={`${choice.id}:${choice.title}`} className={preview === choice.id ? "selected" : ""} onClick={() => { setCoverId(choice.id); setCoverStatus(`${choice.title} selected.`); }} aria-label={`Use cover for ${choice.title} by ${choice.author}`} aria-pressed={preview === choice.id}><img src={coverUrl(choice.id)} alt="" loading="lazy"/><span>{choice.title}<small>{choice.author}</small></span></button>)}</div>}</div>
     <div className="form-footer"><button className="btn btn-light">{book ? "Save changes" : "Add to shelf"} <ArrowRight size={17}/></button></div>
   </form>;
 }

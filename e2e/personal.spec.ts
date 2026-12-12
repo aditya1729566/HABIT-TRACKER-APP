@@ -53,6 +53,34 @@ test("identities, votes, chapter reading and activity calendar survive reload", 
   await expect(page.locator(".calendar-cell.level-4, .calendar-cell.level-3").first()).toBeVisible();
 });
 
+test("library shows a real cover, lifts books in 3D, and saves a chosen edition", async ({ page }) => {
+  await page.route("**/api/book-covers?*", async (route) => {
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ covers: [{ id: 12374726, title: "Steve Jobs", author: "Walter Isaacson" }] }) });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Library", exact: true }).filter({ visible: true }).first().click();
+  await page.getByRole("button", { name: "Add a book" }).first().click();
+  let dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Book title" }).fill("Steve Jobs");
+  await dialog.getByRole("textbox", { name: "Author" }).fill("Walter Isaacson");
+  await dialog.getByRole("button", { name: "Find a cover" }).click();
+  await dialog.getByRole("button", { name: "Use cover for Steve Jobs by Walter Isaacson" }).click();
+  await dialog.getByRole("spinbutton", { name: "Number of chapters" }).fill("42");
+  await dialog.getByRole("button", { name: "Add to shelf" }).click();
+  const card = page.locator(".book-card").first();
+  await expect(card.locator(".book-front img")).toHaveAttribute("src", /book-covers\/12374726\.jpg/);
+  const book = card.locator(".book-object");
+  await card.locator(".book-stand").hover({ position: { x: 110, y: 120 } });
+  await expect.poll(() => book.evaluate((element) => new DOMMatrixReadOnly(getComputedStyle(element).transform).m43)).toBeGreaterThan(60);
+  await expect(card.locator(".book-pages")).toBeAttached();
+  await page.reload();
+  await page.getByRole("button", { name: "Library", exact: true }).filter({ visible: true }).first().click();
+  await expect(page.locator(".book-card .book-front img")).toHaveAttribute("src", /book-covers\/12374726\.jpg/);
+  await page.getByRole("button", { name: "Edit Steve Jobs" }).click();
+  dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("img", { name: "Selected book cover" })).toBeVisible();
+});
+
 test("timer persists and all primary views fit supported viewport sizes", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Today’s progress and next habit" })).toBeVisible();
@@ -330,6 +358,7 @@ test("meeting the final limit completes the day, while removing a habit does not
 
 test("a missed day offers a small restart and the last Sunday report is generated on return", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
   await page.evaluate(async () => {
     const day = (base: Date, offset: number) => new Date(base.getFullYear(), base.getMonth(), base.getDate() + offset, 12);
     const key = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
