@@ -21,7 +21,7 @@ Open `http://localhost:3000`.
 - A dated journal for free writing and optional 1–7 ratings for mood, motivation, satisfaction, peacefulness, fulfillment, energy and focus. Journal Analytics shows ratings over 30 days, 90 days or all recorded time; unrated days stay blank.
 - Multiple identities. Feature one, link habits to each, and cast a voluntary vote after completing a linked habit.
 - Focus and break timers. Finished focus sessions appear in Analytics; an active timer resumes after reload.
-- Books by chapter count, chapter updates and corrections, plus edit and remove controls. Removing a book also removes its reading log.
+- Books displayed on a monochrome shelf with dimensional covers, chapter updates and corrections, plus edit and remove controls. The reading log opens on demand. Removing a book also removes its reading log.
 - A Library target of 56 finished books by 31 December 2027. Finishing a book plays a celebration; reaching the target plays a larger one. Only books finished by the deadline count.
 - A full year activity calendar with daily intensity, selected day detail, yearly active days, and a current streak.
 - Habit completions, votes, focus minutes and chapters in Analytics. Empty dates mean no activity was recorded.

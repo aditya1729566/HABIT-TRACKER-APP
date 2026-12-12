@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Activity, ArrowRight, BookOpen, ChartNoAxesCombined, Check, Clock3, Download, Fingerprint, House, NotebookPen, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Activity, ArrowRight, BookOpen, ChartNoAxesCombined, Check, ChevronDown, Clock3, Download, Fingerprint, House, NotebookPen, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { db, clearData, exportData, loadData } from "@/db";
 import * as actions from "@/actions";
 import { BOOK_TARGET, BOOK_TARGET_DEADLINE, bookProgress, booksFinishedByDeadline, dailySeries, dateKey } from "@/metrics";
@@ -39,7 +39,13 @@ function Empty({ title, detail, action }: { title: string; detail: string; actio
 
 function BookCard({ book, onLog, onEdit, onRemove }: { book: Book; onLog: () => void; onEdit: () => void; onRemove: () => void }) {
   const percent = bookProgress(book.currentUnit, book.totalUnits);
-  return <article className="book-card"><div className="book-cover"><span>{book.status === "finished" ? "Finished" : book.status === "paused" ? "Paused" : "Reading"}</span><div><BookOpen size={23} strokeWidth={1.2}/><h3>{book.title}</h3><p>{book.author || "Unknown author"}</p></div><i>{String(Math.round(percent)).padStart(2, "0")}%</i></div><div className="book-info"><div><strong>{book.currentUnit} <span>/ {book.totalUnits} {book.unit}</span></strong><small>{book.status === "finished" ? "Finished" : `${book.totalUnits - book.currentUnit} ${book.unit} to go`}</small></div><button className="icon-control" onClick={onLog} aria-label={`Update reading progress for ${book.title}`}><ArrowRight size={19}/></button></div><div className="progress-track"><span style={{ width: `${percent}%` }}/></div><div className="book-actions"><button onClick={onEdit} aria-label={`Edit ${book.title}`}>Edit</button><button onClick={onRemove} aria-label={`Remove ${book.title}`}>Remove</button></div></article>;
+  const cover = [...book.title].reduce((value, letter) => value + letter.charCodeAt(0), 0) % 4;
+  return <article className="book-card">
+    <div className="book-stand"><div className={`book-object cover-variant-${cover}`}>
+      <div className="book-cover"><span>{book.status === "finished" ? "Finished" : book.status === "paused" ? "Paused" : "Reading"}</span><span className="book-cover-mark" aria-hidden="true">{book.title.trim().slice(0, 1).toUpperCase()}</span><div><h3>{book.title}</h3><p>{book.author || "Unknown author"}</p></div><i>{String(Math.round(percent)).padStart(2, "0")}%</i></div>
+    </div></div>
+    <div className="book-info"><div><strong>{book.currentUnit} <span>/ {book.totalUnits} {book.unit}</span></strong><small>{book.status === "finished" ? "Finished" : `${book.totalUnits - book.currentUnit} ${book.unit} to go`}</small></div><button className="icon-control" onClick={onLog} aria-label={`Update reading progress for ${book.title}`}><ArrowRight size={19}/></button></div><div className="progress-track"><span style={{ width: `${percent}%` }}/></div><div className="book-actions"><button onClick={onEdit} aria-label={`Edit ${book.title}`}>Edit</button><button onClick={onRemove} aria-label={`Remove ${book.title}`}>Remove</button></div>
+  </article>;
 }
 
 function VoteTray({ data, today, onVote, onIdentity }: { data: AppData; today: string; onVote: (habitId: string) => void; onIdentity: () => void }) {
@@ -143,7 +149,7 @@ export default function Page() {
         <div className="library-summary"><div><span>Books</span><strong>{data.books.length}</strong></div><div><span>Chapters read</span><strong>{chaptersRead}</strong></div><div><span>Finished</span><strong>{data.books.filter((book) => book.status === "finished").length}</strong></div></div>
         {data.books.length ? <div className="book-grid">{[...data.books].sort((a, b) => Number(a.status === "finished") - Number(b.status === "finished")).map((book) => <BookCard key={book.id} book={book} onLog={() => setModal({ type: "reading", id: book.id })} onEdit={() => setModal({ type: "editBook", id: book.id })} onRemove={() => setModal({ type: "removeBook", id: book.id })}/>)}</div> : <Empty title="No books yet" detail="Add a book to start tracking chapters."/>}
         {legacyPagesRead > 0 && <p className="legacy-note">Your earlier page-based books are preserved. {legacyPagesRead} pages are tracked separately from chapters.</p>}
-        <section className="panel recent-panel"><SectionHeading title="Reading log" />{data.readingLogs.length ? <div className="simple-list">{[...data.readingLogs].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12).map((log) => <div key={log.id}><div><strong>{data.books.find((book) => book.id === log.bookId)?.title || "Book"}</strong><small>{log.date} · {log.unit === "chapters" ? "chapter" : "page"} {log.fromUnit} → {log.toUnit}</small></div><span>{log.delta > 0 ? "+" : ""}{log.delta} {log.unit}</span></div>)}</div> : <p className="quiet-note">Your reading updates will appear here.</p>}</section>
+        <details className="reading-log"><summary><span>Reading log</span><span>{data.readingLogs.length} {data.readingLogs.length === 1 ? "update" : "updates"} <ChevronDown size={17}/></span></summary><div className="reading-log-content">{data.readingLogs.length ? <div className="simple-list">{[...data.readingLogs].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12).map((log) => <div key={log.id}><div><strong>{data.books.find((book) => book.id === log.bookId)?.title || "Book"}</strong><small>{log.date} · {log.unit === "chapters" ? "chapter" : "page"} {log.fromUnit} → {log.toUnit}</small></div><span>{log.delta > 0 ? "+" : ""}{log.delta} {log.unit}</span></div>)}</div> : <p className="quiet-note">Your reading updates will appear here.</p>}</div></details>
       </>}
       {view === "Journal" && <><Heading title="Journal" detail="A place to write and check in with yourself."/><JournalView entries={data.journalEntries} today={today} onSave={(date, body, ratings) => void run(() => actions.saveJournal({ date, body, ratings }), "Journal entry saved.", false)} onRemove={(date) => void run(() => actions.removeJournal(date), "Journal entry deleted.", false)}/></>}
       {view === "Identity" && <>

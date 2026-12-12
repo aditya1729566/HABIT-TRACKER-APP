@@ -101,6 +101,13 @@ test("book editing, completion, removal and the 56-book milestone", async ({ pag
   await expect(dialog.locator(".celebration-particles i")).toHaveCount(32);
   await dialog.getByRole("button", { name: "Back to library" }).click();
   await expect(page.getByRole("img", { name: "1 of 56 books finished by the end of 2027" })).toBeVisible();
+  const readingLog = page.locator("details.reading-log");
+  await expect(readingLog).not.toHaveAttribute("open", "");
+  await readingLog.locator("summary").click();
+  await expect(readingLog).toHaveAttribute("open", "");
+  await expect(readingLog).toContainText("+2 chapters");
+  await readingLog.locator("summary").click();
+  await expect(readingLog).not.toHaveAttribute("open", "");
   await page.reload();
   await page.getByRole("button", { name: "Library", exact: true }).filter({ visible: true }).first().click();
   await expect(page.getByRole("button", { name: "Edit A finished book" })).toBeVisible();
@@ -109,6 +116,7 @@ test("book editing, completion, removal and the 56-book milestone", async ({ pag
   await expect(dialog).toContainText("its reading history");
   await dialog.getByRole("button", { name: "Remove book" }).click();
   await expect(page.getByRole("img", { name: "0 of 56 books finished by the end of 2027" })).toBeVisible();
+  await page.locator("details.reading-log summary").click();
   await expect(page.getByText("Your reading updates will appear here.")).toBeVisible();
 
   await page.evaluate(async () => {
