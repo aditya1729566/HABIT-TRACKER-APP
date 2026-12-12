@@ -7,7 +7,7 @@ import { bookProgress } from "./metrics";
 import { coverIdFor, coverUrl } from "./bookCovers";
 import type { Book } from "./model";
 
-export function BookCard({ book, onLog, onEdit, onRemove }: { book: Book; onLog: () => void; onEdit: () => void; onRemove: () => void }) {
+export function BookCard({ book, onInspect, onLog, onEdit, onRemove }: { book: Book; onInspect: () => void; onLog: () => void; onEdit: () => void; onRemove: () => void }) {
   const percent = bookProgress(book.currentUnit, book.totalUnits);
   const coverId = coverIdFor(book);
   const [failedCoverId, setFailedCoverId] = useState<number | null>(null);
@@ -38,7 +38,7 @@ export function BookCard({ book, onLog, onEdit, onRemove }: { book: Book; onLog:
   return <article className="book-card">
     <div className="book-stand" ref={scene} onPointerMove={tilt} onPointerLeave={resetTilt}>
       <div className="book-stage-shadow" aria-hidden="true"/>
-      <div className="book-object" aria-label={`${book.title} by ${book.author || "unknown author"}, ${Math.round(percent)}% read`} role="img">
+      <button type="button" className="book-open-trigger book-object" onClick={onInspect} aria-label={`Open ${book.title} and view reading progress`}>
         <div className="book-back" aria-hidden="true"/>
         <div className="book-spine" aria-hidden="true"><span>{book.title}</span></div>
         <div className="book-pages" aria-hidden="true"/>
@@ -48,7 +48,7 @@ export function BookCard({ book, onLog, onEdit, onRemove }: { book: Book; onLog:
           {coverId && coverId !== failedCoverId && <img src={coverUrl(coverId, "M")} alt="" loading="lazy" onError={() => setFailedCoverId(coverId)}/>}
           <span className="book-glint" aria-hidden="true"/>
         </div>
-      </div>
+      </button>
     </div>
     <div className="book-info"><div><strong>{book.currentUnit} <span>/ {book.totalUnits} {book.unit}</span></strong><small>{book.status === "finished" ? "Finished" : `${book.totalUnits - book.currentUnit} ${book.unit} to go`}</small></div><button className="icon-control" onClick={onLog} aria-label={`Update reading progress for ${book.title}`}><ArrowRight size={19}/></button></div>
     <div className="progress-track"><span style={{ width: `${percent}%` }}/></div>
