@@ -1,17 +1,33 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- Open Library asks public sites to use its cover URLs directly. */
 
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { ArrowRight } from "lucide-react";
 import { bookProgress } from "./metrics";
 import { coverIdFor, coverUrl } from "./bookCovers";
 import type { Book } from "./model";
 
-export function BookCard({ book, onInspect, onLog, onEdit, onRemove }: { book: Book; onInspect: () => void; onLog: () => void; onEdit: () => void; onRemove: () => void }) {
+const pageNotes = [
+  "A little attention changes what you notice.",
+  "Keep the line that stays with you.",
+  "Let this page lead to the next.",
+  "Return to the thought worth keeping.",
+];
+
+export function BookCard({ book, onLog, onEdit, onRemove }: { book: Book; onLog: () => void; onEdit: () => void; onRemove: () => void }) {
   const percent = bookProgress(book.currentUnit, book.totalUnits);
   const coverId = coverIdFor(book);
   const [failedCoverId, setFailedCoverId] = useState<number | null>(null);
+  const [flipping, setFlipping] = useState(false);
   const scene = useRef<HTMLDivElement>(null);
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (resetTimer.current) clearTimeout(resetTimer.current); }, []);
+
+  function flip() {
+    if (flipping) return;
+    setFlipping(true);
+    resetTimer.current = setTimeout(() => setFlipping(false), window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 450 : 2800);
+  }
 
   function tilt(event: PointerEvent<HTMLDivElement>) {
     if (event.pointerType === "touch" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -35,14 +51,16 @@ export function BookCard({ book, onInspect, onLog, onEdit, onRemove }: { book: B
     target.style.removeProperty("--light-y");
   }
 
-  return <article className="book-card">
+  return <article className={`book-card ${flipping ? "book-card-riffling" : ""}`}>
     <div className="book-stand" ref={scene} onPointerMove={tilt} onPointerLeave={resetTilt}>
       <div className="book-stage-shadow" aria-hidden="true"/>
-      <button type="button" className="book-open-trigger book-object" onClick={onInspect} aria-label={`Open ${book.title} and view reading progress`}>
+      <button type="button" className={`book-open-trigger book-object ${flipping ? "is-riffling" : ""}`} onClick={flip} aria-label={`Flip through ${book.title}`} aria-busy={flipping}>
         <div className="book-back" aria-hidden="true"/>
         <div className="book-spine" aria-hidden="true"><span>{book.title}</span></div>
         <div className="book-pages" aria-hidden="true"/>
         <div className="book-top" aria-hidden="true"/>
+        <div className="book-paper-core" aria-hidden="true"><span>Practice notes</span><strong>{book.title}</strong><p>{pageNotes[0]}</p><i>{book.author || "Your shelf"}</i></div>
+        <div className="book-riffle-stack" aria-hidden="true">{Array.from({ length: 12 }, (_, index) => <div className="book-riffle-sheet" key={index} style={{ "--sheet-index": index, "--sheet-delay": `${550 + index * 88}ms` } as CSSProperties}><div className="book-riffle-face"><small>Practice notes · {book.title}</small><p>{pageNotes[index % pageNotes.length]}</p><span>{String(index + 1).padStart(2, "0")}</span></div></div>)}</div>
         <div className="book-front">
           <div className="book-fallback"><span>Library edition</span><strong>{book.title}</strong><small>{book.author || "Unknown author"}</small></div>
           {coverId && coverId !== failedCoverId && <img src={coverUrl(coverId, "M")} alt="" loading="lazy" onError={() => setFailedCoverId(coverId)}/>}
